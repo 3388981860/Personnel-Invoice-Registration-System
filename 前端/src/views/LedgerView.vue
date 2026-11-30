@@ -193,7 +193,7 @@
       v-model="drawerVisible"
       :type="drawerType"
       :id="drawerId"
-      @changed="reload"
+      @changed="onDrawerChanged"
       @open-batch="openBatch"
     />
 
@@ -234,7 +234,7 @@ import { Lock } from '@element-plus/icons-vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
-import { state, isAdmin, can, applyStats } from '../store'
+import { state, isAdmin, can, applyStats, refreshBadges } from '../store'
 import DetailDrawer from '../components/DetailDrawer.vue'
 
 const route = useRoute()
@@ -422,6 +422,7 @@ async function approveSelected() {
     ElMessage.success(fail ? `通过 ${r.done} 张，${fail} 张失败` : `已通过 ${r.done} 张`)
     clearSelection()
     await reload()
+    refreshBadges()
   } catch (e) {
     ElMessage.error(e.message || '操作失败')
   }
@@ -452,6 +453,7 @@ async function returnSelected() {
     ElMessage.success(fail ? `退回 ${r.done} 张，${fail} 张失败` : `已退回 ${r.done} 张`)
     clearSelection()
     await reload()
+    refreshBadges()
   } catch (e) {
     ElMessage.error(e.message || '操作失败')
   }
@@ -471,6 +473,7 @@ async function approveBatch(row) {
     await api.batchReview({ id: row.batch_id, action: 'approve', note: '', issues: [] })
     ElMessage.success('已通过')
     await reload()
+    refreshBadges()
   } catch (e) {
     ElMessage.error(e.message || '操作失败')
   }
@@ -492,9 +495,15 @@ async function returnBatch(row) {
     await api.batchReview({ id: row.batch_id, action: 'return', note, issues: [] })
     ElMessage.success('已退回')
     await reload()
+    refreshBadges()
   } catch (e) {
     ElMessage.error(e.message || '操作失败')
   }
+}
+
+function onDrawerChanged() {
+  reload()
+  refreshBadges()
 }
 
 function openBatch(id) {

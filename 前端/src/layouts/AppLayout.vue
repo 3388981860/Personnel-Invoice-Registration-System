@@ -97,7 +97,7 @@
 </template>
 
 <script setup>
-import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
+import { computed, ref, onMounted, onBeforeUnmount, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -159,6 +159,7 @@ const latestNotice = ref(null)
 
 /** 顶栏时钟 */
 const clockText = ref('')
+let badgeTimer = null
 let clockTimer = null
 
 function tickClock() {
@@ -253,6 +254,21 @@ onMounted(async () => {
     applyStats(r.stats)
   } catch (e) { /* 忽略 */ }
   refreshBadges()
+  // 别人审掉的单，自己这边也能及时掉数字（切回页面时立刻刷一次）
+  badgeTimer = setInterval(() => {
+    if (document.visibilityState === 'visible') refreshBadges()
+  }, 60000)
+  document.addEventListener('visibilitychange', onVisible)
+})
+
+function onVisible() {
+  if (document.visibilityState === 'visible') refreshBadges()
+}
+
+onUnmounted(() => {
+  if (badgeTimer) clearInterval(badgeTimer)
+  document.removeEventListener('visibilitychange', onVisible)
+  if (clockTimer) clearInterval(clockTimer)
 })
 </script>
 
