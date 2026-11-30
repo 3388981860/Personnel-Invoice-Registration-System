@@ -4,7 +4,11 @@
       <div class="panel-hd">
         <span>用印申请</span>
         <span class="sub">提交后到钉钉审批，审批人：{{ approver }}</span>
-        <div style="margin-left:auto;display:flex;gap:8px">
+        <div style="margin-left:auto;display:flex;gap:8px;align-items:center">
+          <el-radio-group v-if="isAdmin" v-model="scope" size="small" @change="reload">
+            <el-radio-button label="all">全部</el-radio-button>
+            <el-radio-button label="mine">只看我的</el-radio-button>
+          </el-radio-group>
           <el-button size="small" :loading="syncing" @click="refreshStatus">刷新状态</el-button>
           <el-button type="primary" size="small" @click="openForm">+ 新建申请</el-button>
         </div>
@@ -33,6 +37,15 @@
           <template #default="{ row }">{{ row.finish_time || '—' }}</template>
         </el-table-column>
       </el-table>
+      <div v-if="total > size" class="page-bar">
+        <el-pagination
+          layout="total, prev, pager, next"
+          :total="total"
+          :page-size="size"
+          :current-page="page"
+          @current-change="onPage"
+        />
+      </div>
     </div>
 
     <!-- 新建申请 -->
@@ -117,9 +130,13 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'
-import { state } from '../store'
+import { state, isAdmin } from '../store'
 
 const rows = ref([])
+const total = ref(0)
+const page = ref(1)
+const size = ref(20)
+const scope = ref('all')
 const loading = ref(false)
 const syncing = ref(false)
 const dlg = ref(false)
@@ -154,13 +171,28 @@ function tagType(s) {
 async function load() {
   loading.value = true
   try {
-    const r = await api.sealList()
+    const r = await api.sealList({
+      all: scope.value === 'all',
+      page: page.value,
+      size: size.value
+    })
     rows.value = r.rows || []
+    total.value = r.total || 0
   } catch (e) {
     ElMessage.error(e.message || '读取失败')
   } finally {
     loading.value = false
   }
+}
+
+function reload() {
+  page.value = 1
+  load()
+}
+
+function onPage(p) {
+  page.value = p
+  load()
 }
 
 async function refreshStatus() {
@@ -256,7 +288,7 @@ async function submit() {
     })
     ElMessage.success('已提交，请到钉钉里审批')
     dlg.value = false
-    await load()
+    reload()
   } catch (e) {
     ElMessage.error(e.message || '提交失败')
   } finally {
@@ -268,6 +300,10 @@ onMounted(load)
 </script>
 
 <style scoped>
+.page-bar {
+  display: flex; justify-content: flex-end;
+  padding: 10px 16px 4px;
+}
 .thumbs { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; }
 .thumb {
   font-size: 12px; padding: 4px 8px; border: 1px solid #E0E5EC;

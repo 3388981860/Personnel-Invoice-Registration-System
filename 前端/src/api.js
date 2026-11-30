@@ -96,7 +96,14 @@ export const api = {
   attendanceCalendarSync: (body) => post('/api/attendance/calendar/sync', body),
   attendanceRemind: () => post('/api/attendance/remind', {}),
   sealOptions: () => get('/api/seal/options'),
-  sealList: (all) => get('/api/seal/list' + (all ? '?all=true' : '')),
+  sealList: (opts = {}) => {
+    const q = new URLSearchParams()
+    if (opts.all === false) q.set('all', 'false')
+    if (opts.page) q.set('page', String(opts.page))
+    if (opts.size) q.set('size', String(opts.size))
+    const s = q.toString()
+    return get('/api/seal/list' + (s ? '?' + s : ''))
+  },
   sealSubmit: (body) => post('/api/seal/submit', body),
   sealSync: () => post('/api/seal/sync', {}),
   sealUpload: (file, type) => {
@@ -161,6 +168,7 @@ export const api = {
   batchUpdate: (payload) => post('/api/batch_update', payload),
   batchStatus: (id, status) => post('/api/batch_status', { id, status }),
   batchReview: (payload) => post('/api/batch/review', payload),
+  batchReviewMany: (payload) => post('/api/batch/review_many', payload),
   batchResubmit: (id) => post('/api/batch_resubmit', { id }),
   batchDelete: (id) => post('/api/batch_delete', { id }),
 

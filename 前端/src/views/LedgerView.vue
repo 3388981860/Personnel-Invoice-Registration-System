@@ -70,6 +70,14 @@
             （其中 {{ selectedOnOtherPages }} 张在其它页）
           </span>
         </span>
+        <template v-if="isReview && reviewBatches.length">
+          <el-button type="success" size="small" @click="approveSelected">
+            批量通过（{{ reviewBatches.length }} 单）
+          </el-button>
+          <el-button type="warning" size="small" @click="returnSelected">
+            批量退回
+          </el-button>
+        </template>
         <el-button v-if="can('audit')" size="small" @click="startAudit">查验选中</el-button>
         <el-button size="small" @click="attachDialog = true">加入报销单</el-button>
         <el-button size="small" @click="detachSelected">从单里拆出</el-button>
@@ -144,8 +152,16 @@
           </template>
         </el-table-column>
         <el-table-column prop="note" label="备注" min-width="80" show-overflow-tooltip />
-        <el-table-column label="操作" width="100" align="center" fixed="right">
+        <el-table-column label="操作" :width="isReview ? 210 : 100" align="center" fixed="right">
           <template #default="{ row }">
+            <template v-if="isReview && row.batch_id && row.batch_review === 'submitted' && firstOfBatch(row)">
+              <el-button link type="success" size="small" @click.stop="approveBatch(row)">
+                审核通过
+              </el-button>
+              <el-button link type="warning" size="small" @click.stop="returnBatch(row)">
+                退回修改
+              </el-button>
+            </template>
             <el-button link type="primary" size="small" @click.stop="openInvoice(row.id)">详情</el-button>
             <el-button v-if="canDeleteRow(row)" link type="danger" size="small" @click.stop="removeRow(row)">删除</el-button>
             <el-tooltip v-else-if="!canEditRow(row)" :content="lockReason(row)" placement="top">
@@ -364,6 +380,123 @@ function openInvoice(id) {
   drawerId.value = id
   drawerVisible.value = true
 }
+/** 是不是「待审核」那个页面（同一套组件，靠路由 meta 区分） */
+const isReview = computed(() => route.meta?.review === 'submitted')
+
+/** 一张报销单可能带多张发票，按钮只在第一行显示，避免重复点 */
+function firstOfBatch(row) {
+  const rows = pageRows.value
+  const first = rows.find(r => r.batch_id === row.batch_id)
+  return !first || first.id === row.id
+}
+
+/** 勾选的发票里，属于「待审」的报销单（去重） */
+const reviewBatches = computed(() => {
+  const map = new Map()
+  for (const r of selection.value) {
+    if (r.batch_id && r.batch_review === 'submitted') map.set(r.batch_id, r)
+  }
+  return [...map.values()]
+})
+
+async function approveSelected() {
+  const list = reviewBatches.value
+  if (!list.length) {
+    ElMessage.warning('勾选的单里没有待审核的')
+    return
+  }
+  try {
+    await ElMessageBox.confirm(
+      `通过 ${list.length} 张报销单？通过后就不能再改了。`,
+      '批量通过',
+      { type: 'success', confirmButtonText: '全部通过', cancelButtonText: '再想想' }
+    )
+  } catch (e) {
+    return
+  }
+  try {
+    const r = await api.batchReviewMany({
+      ids: list.map(b => b.batch_id), action: 'approve', note: ''
+    })
+    const fail = (r.failed || []).length
+    ElMessage.success(fail ? `通过 ${r.done} 张，${fail} 张失败` : `已通过 ${r.done} 张`)
+    clearSelection()
+    await reload()
+  } catch (e) {
+    ElMessage.error(e.message || '操作失败')
+  }
+}
+
+async function returnSelected() {
+  const list = reviewBatches.value
+  if (!list.length) {
+    ElMessage.warning('勾选的单里没有待审核的')
+    return
+  }
+  let note = ''
+  try {
+    const r = await ElMessageBox.prompt(
+      `退回这 ${list.length} 张单，写一句原因（提交人都能看到）`,
+      '批量退回',
+      { type: 'warning', inputPlaceholder: '比如：缺少发票原件', confirmButtonText: '全部退回' }
+    )
+    note = r.value || ''
+  } catch (e) {
+    return
+  }
+  try {
+    const r = await api.batchReviewMany({
+      ids: list.map(b => b.batch_id), action: 'return', note
+    })
+    const fail = (r.failed || []).length
+    ElMessage.success(fail ? `退回 ${r.done} 张，${fail} 张失败` : `已退回 ${r.done} 张`)
+    clearSelection()
+    await reload()
+  } catch (e) {
+    ElMessage.error(e.message || '操作失败')
+  }
+}
+
+async function approveBatch(row) {
+  try {
+    await ElMessageBox.confirm(
+      `通过 ${row.batch_no}（${row.person || ''}）？通过后这张单就定稿了。`,
+      '审核通过',
+      { type: 'success', confirmButtonText: '通过', cancelButtonText: '再想想' }
+    )
+  } catch (e) {
+    return
+  }
+  try {
+    await api.batchReview({ id: row.batch_id, action: 'approve', note: '', issues: [] })
+    ElMessage.success('已通过')
+    await reload()
+  } catch (e) {
+    ElMessage.error(e.message || '操作失败')
+  }
+}
+
+async function returnBatch(row) {
+  let note = ''
+  try {
+    const r = await ElMessageBox.prompt(
+      `退回 ${row.batch_no}，写一句原因（提交人能看到）`,
+      '退回修改',
+      { type: 'warning', inputPlaceholder: '比如：金额和发票对不上', confirmButtonText: '确认退回' }
+    )
+    note = r.value || ''
+  } catch (e) {
+    return
+  }
+  try {
+    await api.batchReview({ id: row.batch_id, action: 'return', note, issues: [] })
+    ElMessage.success('已退回')
+    await reload()
+  } catch (e) {
+    ElMessage.error(e.message || '操作失败')
+  }
+}
+
 function openBatch(id) {
   drawerType.value = 'batch'
   drawerId.value = id

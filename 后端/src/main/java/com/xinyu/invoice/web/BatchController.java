@@ -53,6 +53,55 @@ public class BatchController extends BaseController {
 
     // ---------------------------------------------------------------- 审核
 
+    /**
+     * 批量审核：一次传多张报销单。
+     *
+     * 逐张处理，单张失败不影响其它；返回每张的结果，前端好提示「通过 5 张，2 张失败」。
+     */
+    @PostMapping("/api/batch/review_many")
+    public Map<String, Object> reviewMany(@RequestBody Map<String, Object> body,
+                                          HttpServletRequest req) {
+        Map<String, Object> admin = requirePerm(req, "review");
+        String action = str(body.get("action")).strip();
+        if (!"approve".equals(action) && !"return".equals(action)) {
+            throw new ApiException("审核动作只能是 approve 或 return");
+        }
+        Object idsRaw = body.get("ids");
+        if (!(idsRaw instanceof List<?> raw) || raw.isEmpty()) {
+            throw new ApiException("先勾选报销单");
+        }
+        String note = str(body.get("note")).strip();
+        java.util.List<Map<String, Object>> ok = new ArrayList<>();
+        java.util.List<Map<String, Object>> failed = new ArrayList<>();
+        for (Object idObj : raw) {
+            long bid;
+            try {
+                bid = Long.parseLong(String.valueOf(idObj));
+            } catch (NumberFormatException e) {
+                continue;
+            }
+            try {
+                Map<String, Object> one = new LinkedHashMap<>();
+                one.put("id", bid);
+                one.put("action", action);
+                one.put("note", note);
+                one.put("issues", new ArrayList<>());
+                review(one, req);
+                ok.add(Map.of("id", bid));
+            } catch (Exception e) {
+                Map<String, Object> fail = new LinkedHashMap<>();
+                fail.put("id", bid);
+                fail.put("error", e.getMessage() == null ? "处理失败" : e.getMessage());
+                failed.add(fail);
+            }
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ok", true);
+        out.put("done", ok.size());
+        out.put("failed", failed);
+        return out;
+    }
+
     @PostMapping("/api/batch/review")
     public Map<String, Object> review(@RequestBody Map<String, Object> body,
                                       HttpServletRequest req) {

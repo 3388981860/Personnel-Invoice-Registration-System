@@ -26,12 +26,15 @@ public class SealController extends BaseController {
     private final SealService seal;
     private final com.xinyu.invoice.service.DingTalkService ding;
     private final com.xinyu.invoice.service.SealCoverService cover;
+    private final com.xinyu.invoice.service.NotifyBridge notifyBridge;
 
     public SealController(SealService seal, com.xinyu.invoice.service.DingTalkService ding,
-                          com.xinyu.invoice.service.SealCoverService cover) {
+                          com.xinyu.invoice.service.SealCoverService cover,
+                          com.xinyu.invoice.service.NotifyBridge notifyBridge) {
         this.seal = seal;
         this.ding = ding;
         this.cover = cover;
+        this.notifyBridge = notifyBridge;
     }
 
     /** 下拉选项（从钉钉历史单据里收集出来的真实可选值） */
@@ -48,24 +51,33 @@ public class SealController extends BaseController {
 
     /** 我的申请（管理员可看全部） */
     @GetMapping("/api/seal/list")
-    public Map<String, Object> list(@RequestParam(required = false, defaultValue = "false") boolean all,
-                                    HttpServletRequest req) {
+    public Map<String, Object> list(
+            @RequestParam(required = false) Boolean all,
+            @RequestParam(required = false, defaultValue = "1") int page,
+            @RequestParam(required = false, defaultValue = "20") int size,
+            HttpServletRequest req) {
         Map<String, Object> u = requireUser(req);
         boolean admin = com.xinyu.invoice.auth.SessionService.isAdmin(u);
-        String sql = "SELECT * FROM seal_requests";
-        List<Map<String, Object>> rows;
-        if (all && admin) {
-            rows = jdbc.queryForList(sql + " ORDER BY id DESC LIMIT 200");
-        } else {
-            rows = jdbc.queryForList(sql + " WHERE applicant_id = ? ORDER BY id DESC LIMIT 200",
-                    uid(u));
-        }
+        // 管理员默认看全部；传 all=false 则只看自己的
+        boolean wantAll = admin && (all == null || all);
+        String where = wantAll ? "" : " WHERE applicant_id = " + uid(u);
+        Integer total = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM seal_requests" + where, Integer.class);
+        int p = Math.max(1, page);
+        int s = Math.min(100, Math.max(1, size));
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT * FROM seal_requests" + where + " ORDER BY id DESC LIMIT ? OFFSET ?",
+                s, (p - 1) * s);
         for (Map<String, Object> r : rows) {
             r.put("status_text", statusText(String.valueOf(r.get("status"))));
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("ok", true);
         out.put("rows", rows);
+        out.put("total", total == null ? 0 : total);
+        out.put("page", p);
+        out.put("size", s);
+        out.put("all", wantAll);
         return out;
     }
 
@@ -251,6 +263,8 @@ public class SealController extends BaseController {
         rec.put("dt_instance_id", instanceId);
         long id = seal.insert(rec);
 
+        notifyAdmins(u, person, docName, bizDate, copies, category, sealType, id);
+
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("ok", true);
         out.put("id", id);
@@ -264,6 +278,28 @@ public class SealController extends BaseController {
         requireUser(req);
         seal.poll();
         return Map.of("ok", true);
+    }
+
+    /** 新用印申请：站内 + 钉钉通知所有管理员 */
+    private void notifyAdmins(Map<String, Object> u, String person, String docName,
+                              String bizDate, int copies, String category, String sealType,
+                              long id) {
+        try {
+            List<Long> adminIds = new ArrayList<>();
+            for (Map<String, Object> a : jdbc.queryForList(
+                    "SELECT id FROM users WHERE role = 'admin' AND status = 1")) {
+                adminIds.add(((Number) a.get("id")).longValue());
+            }
+            if (adminIds.isEmpty()) {
+                return;
+            }
+            String title = "有新的用印申请";
+            String text = person + " 提交了《" + docName + "》（" + category + " / "
+                    + sealType + " / " + copies + " 份，日期 " + bizDate + "），等待李洪兵审批。";
+            notifyBridge.push(adminIds, title, text, "/seal");
+        } catch (Exception e) {
+            // 通知失败不影响提交
+        }
     }
 
     private static String statusText(String s) {
