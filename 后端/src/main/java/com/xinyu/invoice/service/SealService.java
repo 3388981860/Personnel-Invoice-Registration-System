@@ -59,10 +59,12 @@ public class SealService {
 
     private final JdbcTemplate jdbc;
     private final DingTalkService ding;
+    private final NotifyBridge notify;
 
-    public SealService(JdbcTemplate jdbc, DingTalkService ding) {
+    public SealService(JdbcTemplate jdbc, DingTalkService ding, NotifyBridge notify) {
         this.jdbc = jdbc;
         this.ding = ding;
+        this.notify = notify;
     }
 
     // ---------------------------------------------------------------- 发起
@@ -133,11 +135,38 @@ public class SealService {
         return id == null ? 0 : id;
     }
 
+    /** 审批结果通知申请人（站内 + 钉钉） */
+    private void notifyResult(Map<String, Object> row, boolean approved, Object businessId) {
+        try {
+            Object aidObj = row.get("applicant_id");
+            if (aidObj == null) {
+                return;
+            }
+            long applicantId = ((Number) aidObj).longValue();
+            String doc = String.valueOf(row.get("doc_name") == null ? "" : row.get("doc_name"));
+            String no = businessId == null ? "" : String.valueOf(businessId);
+            String title = approved ? "用印申请已通过" : "用印申请被驳回";
+            String text = "你提交的《" + doc + "》"
+                    + (approved ? "已审批通过" : "被驳回了")
+                    + (no.isBlank() ? "" : "，审批编号 " + no) + "。";
+            // 站内通知（铃铛里能看到）
+            jdbc.update("INSERT INTO notifications (user_id, kind, title, body, created_at)"
+                            + " VALUES (?,?,?,?,?)",
+                    applicantId, "seal", title, text,
+                    LocalDateTime.now().format(TS));
+            // 钉钉推送（绑了钉钉才会收到）
+            notify.push(java.util.List.of(applicantId), title, text, "/seal");
+        } catch (Exception e) {
+            log.warn("用印结果通知失败：{}", e.getMessage());
+        }
+    }
+
     /** 轮询所有还在审批中的单 */
     @Scheduled(fixedDelay = 60_000, initialDelay = 30_000)
     public void poll() {
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT id, dt_instance_id FROM seal_requests WHERE status = 'pending'"
+                "SELECT id, dt_instance_id, applicant_id, applicant_name, doc_name"
+                        + " FROM seal_requests WHERE status = 'pending'"
                         + " AND dt_instance_id IS NOT NULL ORDER BY id DESC LIMIT 50");
         if (rows.isEmpty()) {
             return;
@@ -154,6 +183,7 @@ public class SealService {
                                     + " dt_business_id = ?, finish_time = ?, updated_at = ? WHERE id = ?",
                             local, result, st.get("business_id"), st.get("finish_time"),
                             LocalDateTime.now().format(TS), row.get("id"));
+                    notifyResult(row, "approved".equals(local), st.get("business_id"));
                     changed++;
                 } else if (!String.valueOf(st.get("business_id")).isBlank()) {
                     jdbc.update("UPDATE seal_requests SET dt_business_id = ?, updated_at = ?"

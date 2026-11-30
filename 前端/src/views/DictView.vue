@@ -51,6 +51,40 @@
         </div>
       </el-col>
     </el-row>
+
+    <el-row :gutter="14" style="margin-top:14px">
+      <el-col :span="12">
+        <div class="panel">
+          <div class="panel-hd">
+            <span>收款银行</span>
+            <span class="sub">共 {{ banks.length }} 个</span>
+            <div style="margin-left:auto;display:flex;gap:8px">
+              <el-button type="primary" size="small" @click="openAdd('bank')">+ 添加</el-button>
+            </div>
+          </div>
+          <div class="dict-list">
+            <div v-for="b in banks" :key="b.id" class="dict-item">
+              <span class="dict-name">{{ b.name }}</span>
+              <span class="dict-ops">
+                <el-button link size="small" @click="rename(b)">改名</el-button>
+                <el-button link type="danger" size="small" @click="remove(b)">删除</el-button>
+              </span>
+            </div>
+            <div v-if="!banks.length" class="dict-empty">还没有银行，点「+ 添加」</div>
+          </div>
+        </div>
+      </el-col>
+      <el-col :span="12">
+        <div class="panel panel-hint">
+          <div class="panel-hd"><span>这里配的东西用在哪</span></div>
+          <ul class="hint-list">
+            <li><b>报销部门</b>：新建报销单时的「报销部门」下拉</li>
+            <li><b>报销项目</b>：新建报销单时的「报销项目」下拉</li>
+            <li><b>收款银行</b>：开票申请里的「收款银行」下拉</li>
+          </ul>
+        </div>
+      </el-col>
+    </el-row>
   </div>
 </template>
 
@@ -60,6 +94,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
 
 const depts = ref([])
+const banks = ref([])
 const projects = ref([])
 const importing = ref(false)
 
@@ -69,6 +104,7 @@ async function load() {
     const items = r.items || []
     depts.value = items.filter(x => x.type === 'dept')
     projects.value = items.filter(x => x.type === 'project')
+    banks.value = items.filter(x => x.type === 'bank')
   } catch (e) {
     ElMessage.error(e.message || '读取失败')
   }
@@ -132,6 +168,10 @@ onMounted(load)
 </script>
 
 <style scoped>
+.panel-hint { background: #FAFCFF; }
+.hint-list { margin: 0; padding: 4px 16px 12px 30px; }
+.hint-list li { font-size: 12.5px; color: #4B5563; line-height: 2; }
+.hint-list b { color: #1F2937; }
 .dict-list { max-height: calc(100vh - 260px); overflow-y: auto; padding: 6px 16px 14px; }
 .dict-item {
   display: flex; align-items: center;

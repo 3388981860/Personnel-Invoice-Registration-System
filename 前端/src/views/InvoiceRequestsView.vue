@@ -104,7 +104,10 @@
           </el-select>
         </el-form-item>
         <el-form-item label="收款银行">
-          <el-input v-model="form.bank" placeholder="默认温州银行" />
+          <el-select v-model="form.bank" filterable allow-create clearable
+                     default-first-option placeholder="选银行，也能自己填" style="width:100%">
+            <el-option v-for="b in banks" :key="b" :label="b" :value="b" />
+          </el-select>
         </el-form-item>
         <el-form-item label="申请人">
           <el-select v-model="form.applicant_name" filterable allow-create
@@ -182,6 +185,7 @@ const invSaving = ref(false)
 const invForm = reactive({ id: null, invoice_no: '', happened_at: '', stage: '按申请单开票' })
 const contracts = ref([])
 const customers = ref([])
+const banks = ref([])
 const departments = ref([])
 const members = ref([])
 
@@ -233,6 +237,16 @@ async function load() {
 }
 
 /** 钉钉部门 + 成员，失败就给个兜底部门 */
+async function loadBanks() {
+  try {
+    const r = await api.dict('bank')
+    banks.value = (r.items || []).map(x => x.name).filter(Boolean)
+  } catch (e) {
+    banks.value = []
+  }
+  if (!banks.value.length) banks.value = ['温州银行', '兴业银行']
+}
+
 async function loadDingPicker() {
   try {
     const r = await api.dingtalkPicker()
@@ -412,6 +426,7 @@ function print(row) {
 
 onMounted(async () => {
   await load()
+  loadBanks()
   loadDingPicker()
   loadRefs()
 })

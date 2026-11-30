@@ -260,6 +260,26 @@ public class SchemaMigrator implements ApplicationRunner {
         jdbc.execute("CREATE INDEX IF NOT EXISTS idx_assets_code ON assets(code)");
         jdbc.execute("CREATE INDEX IF NOT EXISTS idx_assets_status ON assets(status)");
 
+        // 收款银行字典（开票申请用）
+        try {
+            for (String bank : new String[]{"温州银行", "兴业银行"}) {
+                Integer has = jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM dict_items WHERE type='bank' AND name=?",
+                        Integer.class, bank);
+                if (has == null || has == 0) {
+                    Integer max = jdbc.queryForObject(
+                            "SELECT COALESCE(MAX(sort_no),0) FROM dict_items WHERE type='bank'",
+                            Integer.class);
+                    jdbc.update("INSERT INTO dict_items (type, name, sort_no, enabled, created_at)"
+                                    + " VALUES ('bank', ?, ?, 1, datetime('now','localtime'))",
+                            bank, (max == null ? 0 : max) + 10);
+                    log.info("字典已加收款银行：{}", bank);
+                }
+            }
+        } catch (Exception e) {
+            log.warn("收款银行字典初始化跳过：{}", e.getMessage());
+        }
+
         // 客户档案：单位全称、税号、开户行、账号（开票申请要用）
         jdbc.execute("CREATE TABLE IF NOT EXISTS customers ("
                 + "id INTEGER PRIMARY KEY AUTOINCREMENT,"
