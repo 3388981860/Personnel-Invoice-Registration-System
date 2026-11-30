@@ -1,102 +1,98 @@
 <template>
   <div>
-    <el-row :gutter="14">
-      <el-col :span="12">
-        <div class="panel">
-          <div class="panel-hd">
-            <span>报销部门</span>
-            <span class="sub">共 {{ depts.length }} 个</span>
-            <div style="margin-left:auto;display:flex;gap:8px">
-              <el-button size="small" :loading="importing" @click="importFrom('dingtalk')">
-                从钉钉导入
-              </el-button>
-              <el-button type="primary" size="small" @click="openAdd('dept')">+ 添加</el-button>
-            </div>
-          </div>
-          <div class="dict-list">
-            <div v-for="d in depts" :key="d.id" class="dict-item">
-              <span class="dict-name">{{ d.name }}</span>
-              <span class="dict-ops">
-                <el-button link size="small" @click="rename(d)">改名</el-button>
-                <el-button link type="danger" size="small" @click="remove(d)">删除</el-button>
-              </span>
-            </div>
-            <div v-if="!depts.length" class="dict-empty">还没有部门，点「从钉钉导入」</div>
-          </div>
-        </div>
-      </el-col>
+    <div class="panel">
+      <div class="panel-hd">
+        <span>数据字典</span>
+        <span class="sub">这里配的东西，会出现在新建报销单、开票申请等下拉里</span>
+      </div>
 
-      <el-col :span="12">
-        <div class="panel">
-          <div class="panel-hd">
-            <span>报销项目</span>
-            <span class="sub">共 {{ projects.length }} 个</span>
-            <div style="margin-left:auto;display:flex;gap:8px">
-              <el-button size="small" :loading="importing" @click="importFrom('project')">
-                从合同项目导入
-              </el-button>
-              <el-button type="primary" size="small" @click="openAdd('project')">+ 添加</el-button>
-            </div>
-          </div>
-          <div class="dict-list">
-            <div v-for="p in projects" :key="p.id" class="dict-item">
-              <span class="dict-name">{{ p.name }}</span>
-              <span class="dict-ops">
-                <el-button link size="small" @click="rename(p)">改名</el-button>
-                <el-button link type="danger" size="small" @click="remove(p)">删除</el-button>
-              </span>
-            </div>
-            <div v-if="!projects.length" class="dict-empty">还没有项目，点「从合同项目导入」</div>
+      <div class="group">
+        <div class="group-hd">
+          <span class="group-title">报销部门</span>
+          <span class="group-sub">共 {{ depts.length }} 个 · 用在「新建报销单 → 报销部门」</span>
+          <div class="group-ops">
+            <el-button size="small" :loading="importing" @click="importFrom('dingtalk')">
+              从钉钉导入
+            </el-button>
+            <el-button type="primary" size="small" @click="openAdd('dept')">+ 添加</el-button>
           </div>
         </div>
-      </el-col>
-    </el-row>
+        <div class="dict-grid">
+          <div v-for="d in depts" :key="d.id" class="dict-card">
+            <span class="dc-name">{{ d.name }}</span>
+            <span class="dc-ops">
+              <el-button link size="small" @click="rename(d)">改名</el-button>
+              <el-button link type="danger" size="small" @click="remove(d)">删除</el-button>
+            </span>
+          </div>
+          <div v-if="!depts.length" class="dict-empty">
+            还没有部门{{ canEdit ? '，点「从钉钉导入」' : '' }}
+          </div>
+        </div>
+      </div>
 
-    <el-row :gutter="14" style="margin-top:14px">
-      <el-col :span="12">
-        <div class="panel">
-          <div class="panel-hd">
-            <span>收款银行</span>
-            <span class="sub">共 {{ banks.length }} 个</span>
-            <div style="margin-left:auto;display:flex;gap:8px">
-              <el-button type="primary" size="small" @click="openAdd('bank')">+ 添加</el-button>
-            </div>
-          </div>
-          <div class="dict-list">
-            <div v-for="b in banks" :key="b.id" class="dict-item">
-              <span class="dict-name">{{ b.name }}</span>
-              <span class="dict-ops">
-                <el-button link size="small" @click="rename(b)">改名</el-button>
-                <el-button link type="danger" size="small" @click="remove(b)">删除</el-button>
-              </span>
-            </div>
-            <div v-if="!banks.length" class="dict-empty">还没有银行，点「+ 添加」</div>
+      <div class="group">
+        <div class="group-hd">
+          <span class="group-title">报销项目</span>
+          <span class="group-sub">共 {{ projects.length }} 个 · 用在「新建报销单 → 报销项目」</span>
+          <div class="group-ops">
+            <el-button size="small" :loading="importing" @click="importFrom('project')">
+              从合同项目导入
+            </el-button>
+            <el-button type="primary" size="small" @click="openAdd('project')">+ 添加</el-button>
           </div>
         </div>
-      </el-col>
-      <el-col :span="12">
-        <div class="panel panel-hint">
-          <div class="panel-hd"><span>这里配的东西用在哪</span></div>
-          <ul class="hint-list">
-            <li><b>报销部门</b>：新建报销单时的「报销部门」下拉</li>
-            <li><b>报销项目</b>：新建报销单时的「报销项目」下拉</li>
-            <li><b>收款银行</b>：开票申请里的「收款银行」下拉</li>
-          </ul>
+        <div class="dict-grid">
+          <div v-for="p in projects" :key="p.id" class="dict-card">
+            <span class="dc-name">{{ p.name }}</span>
+            <span class="dc-ops">
+              <el-button link size="small" @click="rename(p)">改名</el-button>
+              <el-button link type="danger" size="small" @click="remove(p)">删除</el-button>
+            </span>
+          </div>
+          <div v-if="!projects.length" class="dict-empty">
+            还没有项目{{ canEdit ? '，点「从合同项目导入」' : '' }}
+          </div>
         </div>
-      </el-col>
-    </el-row>
+      </div>
+
+      <div class="group">
+        <div class="group-hd">
+          <span class="group-title">收款银行</span>
+          <span class="group-sub">共 {{ banks.length }} 个 · 用在「开票申请 → 收款银行」</span>
+          <div class="group-ops">
+            <el-button type="primary" size="small" @click="openAdd('bank')">+ 添加</el-button>
+          </div>
+        </div>
+        <div class="dict-grid">
+          <div v-for="b in banks" :key="b.id" class="dict-card">
+            <span class="dc-name">{{ b.name }}</span>
+            <span class="dc-ops">
+              <el-button link size="small" @click="rename(b)">改名</el-button>
+              <el-button link type="danger" size="small" @click="remove(b)">删除</el-button>
+            </span>
+          </div>
+          <div v-if="!banks.length" class="dict-empty">
+            还没有银行{{ canEdit ? '，点「+ 添加」' : '' }}
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
+import { can, isAdmin } from '../store'
 
 const depts = ref([])
 const banks = ref([])
 const projects = ref([])
 const importing = ref(false)
+
+const canEdit = computed(() => isAdmin.value || can('dict'))
 
 async function load() {
   try {
@@ -168,17 +164,46 @@ onMounted(load)
 </script>
 
 <style scoped>
-.panel-hint { background: #FAFCFF; }
-.hint-list { margin: 0; padding: 4px 16px 12px 30px; }
-.hint-list li { font-size: 12.5px; color: #4B5563; line-height: 2; }
-.hint-list b { color: #1F2937; }
-.dict-list { max-height: calc(100vh - 260px); overflow-y: auto; padding: 6px 16px 14px; }
-.dict-item {
-  display: flex; align-items: center;
-  padding: 8px 2px; border-bottom: 1px solid #F2F4F7;
+.group { padding: 12px 16px 6px; }
+.group + .group { border-top: 1px dashed #E7EDF5; margin-top: 4px; }
+.group-hd {
+  display: flex; align-items: center; gap: 10px; margin-bottom: 12px;
 }
-.dict-item:last-child { border-bottom: none; }
-.dict-name { font-size: 13px; color: var(--brand-text); }
-.dict-ops { margin-left: auto; }
-.dict-empty { text-align: center; color: #9AA6B6; padding: 30px 0; font-size: 12.5px; }
+.group-title {
+  font-size: 13px; font-weight: 600; color: #1F2937;
+  padding-left: 8px; border-left: 3px solid var(--brand-accent);
+}
+.group-sub { font-size: 12px; color: #9AA6B6; }
+.group-ops { margin-left: auto; display: flex; gap: 8px; }
+
+/* 一格一格的卡片 */
+.dict-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+  padding-bottom: 8px;
+}
+.dict-card {
+  display: flex; align-items: center; gap: 8px;
+  border: 1px solid #E5EAF2; border-radius: 7px;
+  padding: 10px 12px; background: #fff;
+  min-height: 42px; transition: all .15s;
+}
+.dict-card:hover {
+  border-color: var(--brand-accent);
+  box-shadow: 0 2px 8px rgba(35, 92, 160, .10);
+}
+.dc-name {
+  font-size: 13px; color: var(--brand-text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  flex: 1;
+}
+.dc-ops { display: none; gap: 2px; flex: none; }
+.dict-card:hover .dc-ops { display: flex; }
+
+.dict-empty {
+  grid-column: 1 / -1;
+  text-align: center; color: #9AA6B6; padding: 26px 0; font-size: 12.5px;
+  border: 1px dashed #E0E7F1; border-radius: 7px;
+}
 </style>
