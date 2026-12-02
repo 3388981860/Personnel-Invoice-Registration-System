@@ -296,7 +296,16 @@ async function submit() {
   }
 }
 
-onMounted(load)
+onMounted(async () => {
+  await load()
+  // 打开页面时顺手同步一次状态（只对有待审批的单产生接口调用）
+  try {
+    await api.sealSync()
+    await load()
+  } catch (e) {
+    // 同步失败不影响浏览
+  }
+})
 </script>
 
 <style scoped>

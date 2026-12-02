@@ -11,6 +11,10 @@
           <span class="group-title">报销部门</span>
           <span class="group-sub">共 {{ depts.length }} 个 · 用在「新建报销单 → 报销部门」</span>
           <div class="group-ops">
+            <el-button size="small" :type="editMode.dept ? 'success' : ''"
+                       @click="toggleEdit('dept')">
+              {{ editMode.dept ? '完成' : '编辑' }}
+            </el-button>
             <el-button size="small" :loading="importing" @click="importFrom('dingtalk')">
               从钉钉导入
             </el-button>
@@ -18,9 +22,13 @@
           </div>
         </div>
         <div class="dict-grid">
-          <div v-for="d in depts" :key="d.id" class="dict-card">
-            <span class="dc-name">{{ d.name }}</span>
-            <span class="dc-ops">
+          <div v-for="d in depts" :key="d.id" class="dict-card"
+               :class="{ editing: editMode.dept }">
+            <el-tooltip :content="d.name" placement="top" :show-after="350"
+                        effect="dark">
+              <span class="dc-name">{{ d.name }}</span>
+            </el-tooltip>
+            <span v-if="editMode.dept" class="dc-ops">
               <el-button link size="small" @click="rename(d)">改名</el-button>
               <el-button link type="danger" size="small" @click="remove(d)">删除</el-button>
             </span>
@@ -36,6 +44,10 @@
           <span class="group-title">报销项目</span>
           <span class="group-sub">共 {{ projects.length }} 个 · 用在「新建报销单 → 报销项目」</span>
           <div class="group-ops">
+            <el-button size="small" :type="editMode.project ? 'success' : ''"
+                       @click="toggleEdit('project')">
+              {{ editMode.project ? '完成' : '编辑' }}
+            </el-button>
             <el-button size="small" :loading="importing" @click="importFrom('project')">
               从合同项目导入
             </el-button>
@@ -43,9 +55,13 @@
           </div>
         </div>
         <div class="dict-grid">
-          <div v-for="p in projects" :key="p.id" class="dict-card">
-            <span class="dc-name">{{ p.name }}</span>
-            <span class="dc-ops">
+          <div v-for="p in projects" :key="p.id" class="dict-card"
+               :class="{ editing: editMode.project }">
+            <el-tooltip :content="p.name" placement="top" :show-after="350"
+                        effect="dark">
+              <span class="dc-name">{{ p.name }}</span>
+            </el-tooltip>
+            <span v-if="editMode.project" class="dc-ops">
               <el-button link size="small" @click="rename(p)">改名</el-button>
               <el-button link type="danger" size="small" @click="remove(p)">删除</el-button>
             </span>
@@ -61,13 +77,21 @@
           <span class="group-title">收款银行</span>
           <span class="group-sub">共 {{ banks.length }} 个 · 用在「开票申请 → 收款银行」</span>
           <div class="group-ops">
+            <el-button size="small" :type="editMode.bank ? 'success' : ''"
+                       @click="toggleEdit('bank')">
+              {{ editMode.bank ? '完成' : '编辑' }}
+            </el-button>
             <el-button type="primary" size="small" @click="openAdd('bank')">+ 添加</el-button>
           </div>
         </div>
         <div class="dict-grid">
-          <div v-for="b in banks" :key="b.id" class="dict-card">
-            <span class="dc-name">{{ b.name }}</span>
-            <span class="dc-ops">
+          <div v-for="b in banks" :key="b.id" class="dict-card"
+               :class="{ editing: editMode.bank }">
+            <el-tooltip :content="b.name" placement="top" :show-after="350"
+                        effect="dark">
+              <span class="dc-name">{{ b.name }}</span>
+            </el-tooltip>
+            <span v-if="editMode.bank" class="dc-ops">
               <el-button link size="small" @click="rename(b)">改名</el-button>
               <el-button link type="danger" size="small" @click="remove(b)">删除</el-button>
             </span>
@@ -82,7 +106,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
 import { can, isAdmin } from '../store'
@@ -91,6 +115,12 @@ const depts = ref([])
 const banks = ref([])
 const projects = ref([])
 const importing = ref(false)
+/** 每个分组是否处于编辑状态，默认关闭 */
+const editMode = reactive({ dept: false, project: false, bank: false })
+
+function toggleEdit(type) {
+  editMode[type] = !editMode[type]
+}
 
 const canEdit = computed(() => isAdmin.value || can('dict'))
 
@@ -177,9 +207,10 @@ onMounted(load)
 .group-ops { margin-left: auto; display: flex; gap: 8px; }
 
 /* 一格一格的卡片 */
+/* 卡片宽度跟着名字走，一行放不下自动换行 */
 .dict-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   padding-bottom: 8px;
 }
@@ -188,6 +219,9 @@ onMounted(load)
   border: 1px solid #E5EAF2; border-radius: 7px;
   padding: 10px 12px; background: #fff;
   min-height: 42px; transition: all .15s;
+  flex: 0 0 auto;          /* 宽度由内容决定 */
+  max-width: 100%;
+  box-sizing: border-box;
 }
 .dict-card:hover {
   border-color: var(--brand-accent);
@@ -195,14 +229,19 @@ onMounted(load)
 }
 .dc-name {
   font-size: 13px; color: var(--brand-text);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  flex: 1;
+  white-space: normal;      /* 不再截断，整段显示 */
+  word-break: break-word;
+  line-height: 1.5;
 }
-.dc-ops { display: none; gap: 2px; flex: none; }
-.dict-card:hover .dc-ops { display: flex; }
+.dc-ops { display: flex; gap: 2px; flex: none; }
+.dict-card.editing {
+  border-color: #A8D5A8;
+  background: #F8FDF8;
+}
+
 
 .dict-empty {
-  grid-column: 1 / -1;
+  width: 100%;
   text-align: center; color: #9AA6B6; padding: 26px 0; font-size: 12.5px;
   border: 1px dashed #E0E7F1; border-radius: 7px;
 }

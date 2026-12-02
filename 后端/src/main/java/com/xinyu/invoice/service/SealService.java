@@ -162,12 +162,15 @@ public class SealService {
     }
 
     /** 轮询所有还在审批中的单 */
-    @Scheduled(fixedDelay = 60_000, initialDelay = 30_000)
+    @Scheduled(cron = "0 */15 7-21 * * *")
     public void poll() {
+        // 只轮询最近 7 天的单：老单子还在挂着的，等人工处理，别一直烧接口
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT id, dt_instance_id, applicant_id, applicant_name, doc_name"
                         + " FROM seal_requests WHERE status = 'pending'"
-                        + " AND dt_instance_id IS NOT NULL ORDER BY id DESC LIMIT 50");
+                        + " AND dt_instance_id IS NOT NULL"
+                        + " AND created_at >= datetime('now', '-7 days', 'localtime')"
+                        + " ORDER BY id DESC LIMIT 50");
         if (rows.isEmpty()) {
             return;
         }
