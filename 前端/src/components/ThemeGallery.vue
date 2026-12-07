@@ -61,8 +61,8 @@ const baseThemes = computed(() => THEMES.filter(t => t.base))
 const artThemes = computed(() => THEMES.filter(t => !t.base))
 
 function pick(key) {
+  // 只换主题、不关弹窗：方便一套套试到满意
   applySkin(key)
-  emit('update:modelValue', false)
 }
 </script>
 

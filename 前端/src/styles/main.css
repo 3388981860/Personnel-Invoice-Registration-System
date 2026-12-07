@@ -351,7 +351,7 @@ body {
 
 /* ---------- 面板 ---------- */
 .panel {
-  background: #fff;
+  background: var(--panel-bg, #fff);
   border: 1px solid var(--el-border-color-light);
   border-radius: var(--el-border-radius-base);
   margin-bottom: 14px;
@@ -507,7 +507,7 @@ body {
 .slogan-leave-to { opacity: 0; transform: translateY(-6px); }
 .qr-slogan {
   min-height: 76px;                 /* 两行的高度，切换时不跳 */
-  margin-top: 22px;
+  margin-top: 52px;                 /* 标语整块往下一点，别贴着标题 */
   display: flex; align-items: center; justify-content: center;
   font-size: 18px; letter-spacing: 1.5px;
   color: #33507A; line-height: 1.9;
@@ -537,10 +537,21 @@ body {
   font-size: 11px; color: #9AA6B6;
 }
 
+/* 版权字：黑字，固定贴页面最底部居中 */
 .login-copy {
-  position: relative; z-index: 2;
-  margin-top: 18px; text-align: center;
-  font-size: 11px; letter-spacing: 1px; color: var(--login-copy);
+  position: absolute;
+  left: 0; right: 0; bottom: 12px;
+  z-index: 2;
+  margin-top: 0;
+  text-align: center;
+  font-size: 12px; letter-spacing: 1px;
+  color: #000;
+  text-shadow: none;
+}
+/* 背景偏暗时自动反白（LoginView 采样后加的类） */
+.login-copy.on-dark {
+  color: #fff;
+  text-shadow: 0 1px 5px rgba(0, 0, 0, .55);
 }
 
 /* 窄屏：右边收起来 */
@@ -590,10 +601,14 @@ html[data-bg] .login-page {
   background-size: cover;
   background-position: center;
 }
+/* 只在最底部压一层很淡的暗，够底部版权字看清就行；画面主体不再蒙白 */
 html[data-bg] .login-page::after {
   content: '';
   position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(180deg, rgba(255, 255, 255, .28) 0%, rgba(255, 255, 255, .55) 100%);
+  background: linear-gradient(180deg,
+    rgba(0, 0, 0, 0) 55%,
+    rgba(0, 0, 0, .18) 82%,
+    rgba(0, 0, 0, .30) 100%);
 }
 
 /* 顶栏：半透明白 + 毛玻璃，透出一点背景色 */
@@ -618,3 +633,144 @@ html[data-bg] .content {
 html[data-bg] .sidebar {
   background-image: linear-gradient(180deg, var(--sb-bg) 0%, var(--sb-bg2) 100%);
 }
+
+/* ==========================================================================
+   深色模式（html[data-dark]）
+   覆盖品牌变量 + Element Plus 的颜色令牌，尽量不动组件代码
+   ========================================================================== */
+html[data-dark] {
+  --panel-bg: #1B1F26;
+  --content-bg: #14171C;
+
+  --brand-layout: #14171C;
+  --brand-text: #E5E7EB;
+  --brand-text-3: #9CA3AF;
+
+  --head-bg: #232A32;
+  --hover-bg: #232A32;
+  --selbar-bg: #1E2B3A;
+  --selbar-line: #2C3E52;
+
+  /* Element Plus 基础色 */
+  --el-bg-color: #1B1F26;
+  --el-bg-color-page: #14171C;
+  --el-bg-color-overlay: #232A32;
+  --el-text-color-primary: #E5E7EB;
+  --el-text-color-regular: #C7CDD6;
+  --el-text-color-secondary: #9CA3AF;
+  --el-text-color-placeholder: #6B7280;
+  --el-text-color-disabled: #4B5563;
+  --el-border-color: #2E3641;
+  --el-border-color-light: #262C34;
+  --el-border-color-lighter: #20262C;
+  --el-border-color-extra-light: #1D232A;
+  --el-border-color-dark: #3A424C;
+  --el-fill-color: #1F242B;
+  --el-fill-color-light: #232A32;
+  --el-fill-color-lighter: #1E242B;
+  --el-fill-color-blank: #1B1F26;
+  --el-mask-color: rgba(0, 0, 0, .6);
+  --el-box-shadow-light: 0 2px 12px rgba(0, 0, 0, .5);
+}
+
+html[data-dark] body,
+html[data-dark] .content {
+  background: var(--content-bg);
+}
+html[data-dark] .content { background: var(--content-bg); }
+
+html[data-dark] .topbar {
+  background: #1B1F26;
+  border-bottom: 1px solid #262C34;
+}
+html[data-dark] .crumb { color: var(--brand-text); }
+
+html[data-dark] .panel-hd {
+  border-bottom-color: #262C34;
+}
+html[data-dark] .panel-hd .sub { color: #8A93A0; }
+
+/* 表格 */
+html[data-dark] .el-table {
+  --el-table-bg-color: transparent;
+  --el-table-tr-bg-color: transparent;
+  --el-table-header-bg-color: #232A32;
+  --el-table-header-text-color: #C7CDD6;
+  --el-table-border-color: #262C34;
+  --el-table-row-hover-bg-color: #232A32;
+  --el-table-text-color: #C7CDD6;
+}
+html[data-dark] .el-table th.el-table__cell { background: #232A32; }
+html[data-dark] .el-table__empty-block { background: transparent; }
+
+/* 输入框 / 下拉 / 弹窗 */
+html[data-dark] .el-input__wrapper,
+html[data-dark] .el-textarea__inner,
+html[data-dark] .el-select__wrapper {
+  background-color: #232A32;
+  box-shadow: 0 0 0 1px #2E3641 inset;
+}
+html[data-dark] .el-dialog,
+html[data-dark] .el-drawer,
+html[data-dark] .el-popover {
+  background: #1B1F26;
+}
+html[data-dark] .el-dialog__title,
+html[data-dark] .el-drawer__title { color: var(--brand-text); }
+html[data-dark] .el-pagination { --el-pagination-bg-color: transparent; }
+
+/* 分页条 */
+html[data-dark] .pager,
+html[data-dark] .fill-page .pager {
+  background: #1B1F26;
+  border-top-color: #262C34;
+}
+
+/* 登录页在深色下压暗 */
+html[data-dark] .login-page::after {
+  background: linear-gradient(180deg,
+    rgba(10, 14, 20, .35) 0%,
+    rgba(10, 14, 20, .55) 70%,
+    rgba(10, 14, 20, .70) 100%);
+}
+html[data-dark] .login-card,
+html[data-dark] .login-right {
+  background: #1B1F26;
+}
+
+/* 深色模式下，组件里写死的浅色底统一压暗 */
+.dark-patch,
+html[data-dark] .drop,
+html[data-dark] .tool-card,
+html[data-dark] .dict-card,
+html[data-dark] .set-chip,
+html[data-dark] .empty-card,
+html[data-dark] .empty {
+  background: #232A32 !important;
+  border-color: #2E3641 !important;
+  color: var(--brand-text);
+}
+html[data-dark] .drop { border-color: #3A424C !important; color: #9CA3AF; }
+html[data-dark] .drop:hover,
+html[data-dark] .drop.over { background: #1E2B3A !important; border-color: var(--el-color-primary) !important; }
+
+html[data-dark] .g-notice {
+  background: #1E2B3A !important;
+  border-color: #2C3E52 !important;
+  color: #A9C0DC !important;
+}
+html[data-dark] .g-notice:hover { background: #24354A !important; }
+
+/* 纸质单据预览（新建报销单里的「报销单」预览） */
+html[data-dark] .paper {
+  background: #F7F7F5 !important;
+  color: #1F2937 !important;
+}
+html[data-dark] .paper * { color: #1F2937 !important; border-color: #BBB !important; }
+
+/* 登录卡片 */
+html[data-dark] .login-card,
+html[data-dark] .login-right,
+html[data-dark] .login-left { background: #1B1F26; border-color: #2E3641; }
+html[data-dark] .login-right,
+html[data-dark] .login-left { color: var(--brand-text); }

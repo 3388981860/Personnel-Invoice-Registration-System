@@ -90,15 +90,30 @@ function short(s) {
 
 <style scoped>
 .np-item {
-  padding: 11px 4px; border-bottom: 1px solid #E5E7EB;
+  padding: 11px 4px;
+  border-bottom: 1px solid var(--el-border-color-lighter, #E5E7EB);
   border-left: 3px solid transparent; cursor: pointer;
+  color: var(--brand-text, #1F2937);
+  transition: background .15s;
 }
-.np-item:hover { background: #F9FAFB; }
-.np-item.unread { background: #F0F4FA; border-left-color: #1B4F8C; }
+.np-item:hover { background: var(--hover-bg, #F9FAFB); }
+.np-item.unread {
+  background: var(--selbar-bg, #F0F4FA);
+  border-left-color: var(--brand-primary, #1B4F8C);
+}
 .np-top { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; }
-.np-dot { width: 6px; height: 6px; border-radius: 50%; background: #1B4F8C; flex: none; }
-.np-title { flex: 1; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.np-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--brand-primary, #1B4F8C); flex: none;
+}
+.np-title {
+  flex: 1; font-size: 13px; color: var(--brand-text, #1F2937);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .np-item.unread .np-title { font-weight: 600; }
-.np-time { font-size: 11px; color: #9CA3AF; flex: none; }
-.np-body { padding-left: 12px; font-size: 12px; color: #6B7280; line-height: 1.55; }
+.np-time { font-size: 11px; color: var(--brand-text-3, #9CA3AF); flex: none; }
+.np-body {
+  padding-left: 12px; font-size: 12px;
+  color: var(--brand-text-3, #6B7280); line-height: 1.55;
+}
 </style>

@@ -4,6 +4,8 @@ import { ref } from 'vue'
 import previewB from './assets/themes/b.webp'
 import previewA from './assets/themes/a.webp'
 import previewC from './assets/themes/c.webp'
+import previewDark from './assets/themes/dark.webp'
+import previewAuto from './assets/themes/auto.webp'
 
 // 12 套插画主题的背景图
 import bgWheat from './assets/themes/bg-wheat.webp'
@@ -29,6 +31,8 @@ export const THEMES = [
   { key: 'b', name: '政务深蓝', desc: '默认配色，沉稳', base: true, preview: previewB },
   { key: 'a', name: '经典企业蓝', desc: '明亮，蓝白对比强', base: true, preview: previewA },
   { key: 'c', name: '极简浅灰', desc: '低饱和，长时间看不累', base: true, preview: previewC },
+  { key: 'dark', name: '深色', desc: '晚上用不刺眼', base: true, dark: true, preview: previewDark },
+  { key: 'auto', name: '跟随系统', desc: '系统深色就跟着深', base: true, auto: true, preview: previewAuto },
 
   // ---------------- 插画主题 ----------------
   {
@@ -128,6 +132,33 @@ function setVars(root, map) {
   })
 }
 
+
+/** 系统是不是深色偏好 */
+const darkQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null
+let sysWatcher = null
+
+function applySystemDark() {
+  const root = document.documentElement
+  if (darkQuery && darkQuery.matches) root.setAttribute('data-dark', '1')
+  else root.removeAttribute('data-dark')
+}
+
+function watchSystem() {
+  if (!darkQuery || sysWatcher) return
+  sysWatcher = (e) => {
+    if (skin.value !== 'auto') return
+    if (e.matches) document.documentElement.setAttribute('data-dark', '1')
+    else document.documentElement.removeAttribute('data-dark')
+  }
+  darkQuery.addEventListener('change', sysWatcher)
+}
+
+function stopWatchSystem() {
+  if (!darkQuery || !sysWatcher) return
+  darkQuery.removeEventListener('change', sysWatcher)
+  sysWatcher = null
+}
+
 export function applySkin(key, save = true) {
   const t = THEMES.find(x => x.key === key)
   const target = t || THEMES[0]
@@ -137,8 +168,18 @@ export function applySkin(key, save = true) {
   clearVars(root)
   root.removeAttribute('data-theme')
   root.removeAttribute('data-bg')
+  root.removeAttribute('data-dark')
 
-  if (target.base) {
+  if (target.auto) {
+    // 跟随系统：清掉强制深色，交给系统偏好
+    applySystemDark()
+    watchSystem()
+  } else if (target.dark) {
+    // 强制深色
+    stopWatchSystem()
+    root.setAttribute('data-dark', '1')
+  } else if (target.base) {
+    stopWatchSystem()
     // a/b/c 的色板写在 main.css 里
     if (target.key !== 'b') root.setAttribute('data-theme', target.key)
   } else {

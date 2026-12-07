@@ -118,17 +118,20 @@
 
     </div>
 
-    <div class="login-copy">© {{ year }} 人数行政平台 · 浙江人数科技</div>
+    <div class="login-copy" :class="{ 'on-dark': copyOnDark }" ref="copyEl">
+      © {{ year }} 人数行政平台 · 浙江人数科技
+    </div>
   </div>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { User, Lock } from '@element-plus/icons-vue'
 import { api } from '../api'
 import { loadMe, state } from '../store'
+import { skinVersion } from '../theme'
 
 const router = useRouter()
 const route = useRoute()
@@ -174,6 +177,8 @@ const build = ref(state.build || '—')
 const REMEMBER_KEY = 'invoice-last-user'
 
 onMounted(async () => {
+  // 版权字自动反色：采样背景底部亮度
+  setTimeout(measureCopyColor, 120)
   // 钉钉登录失败时，后端会带 ding_error 回到这里
   if (route.query.ding_error) {
     error.value = String(route.query.ding_error)
@@ -265,4 +270,61 @@ async function submit() {
     loading.value = false
   }
 }
+/**
+ * 版权字自动反色。
+ *
+ * 把主题背景图缩到 80x50 画在画布上，取底部中间那片像素算平均亮度：
+ * 偏暗就用白字，偏亮就用黑字。纯渐变主题没有背景图，跟随深色开关。
+ */
+const copyOnDark = ref(false)
+
+function themeBgUrl() {
+  const v = getComputedStyle(document.documentElement)
+    .getPropertyValue('--brand-bg-image').trim()
+  const m = v.match(/url\(["']?(.*?)["']?\)/)
+  return m ? m[1] : ''
+}
+
+function measureCopyColor() {
+  if (document.documentElement.getAttribute('data-dark')) {
+    copyOnDark.value = true
+    return
+  }
+  const url = themeBgUrl()
+  if (!url) {
+    copyOnDark.value = false
+    return
+  }
+  const img = new Image()
+  img.onload = () => {
+    try {
+      const W = 80
+      const H = 50
+      const cv = document.createElement('canvas')
+      cv.width = W
+      cv.height = H
+      const ctx = cv.getContext('2d')
+      ctx.drawImage(img, 0, 0, W, H)
+      // 底部 18% 高、中间 60% 宽 —— 正好是版权字所在位置
+      const y0 = Math.floor(H * 0.82)
+      const x0 = Math.floor(W * 0.2)
+      const x1 = Math.floor(W * 0.8)
+      const d = ctx.getImageData(x0, y0, x1 - x0, H - y0).data
+      let sum = 0
+      let n = 0
+      for (let i = 0; i < d.length; i += 4) {
+        sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]
+        n++
+      }
+      copyOnDark.value = (n ? sum / n : 255) < 155
+    } catch (e) {
+      copyOnDark.value = false
+    }
+  }
+  img.onerror = () => { copyOnDark.value = false }
+  img.src = url
+}
+
+watch(skinVersion, () => setTimeout(measureCopyColor, 60))
+
 </script>
