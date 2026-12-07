@@ -20,7 +20,7 @@
               {{ state.pendingReviews > 99 ? '99+' : state.pendingReviews }}
             </span>
           </div>
-        </template>
+</template>
 
         <template v-if="state.canOpenLocal && isAdmin">
           <div class="sb-group">系统</div>
@@ -35,15 +35,10 @@
 
       <div class="sb-foot">
         <span class="ver">构建 {{ state.build || '—' }}</span>
-        <div class="skin-pick" title="切换配色">
-          <button
-            v-for="s in SKINS" :key="s.key"
-            :class="{ on: skin === s.key }"
-            :style="{ '--dot': s.dot }"
-            :title="s.name"
-            @click="applySkin(s.key)"
-          />
-        </div>
+        <button class="skin-entry" title="切换主题" @click="themeDlg = true">
+          <el-icon><Brush /></el-icon>
+          <span>主题</span>
+        </button>
       </div>
     </aside>
 
@@ -78,7 +73,8 @@
             <template #dropdown>
               <el-dropdown-menu>
                 <el-dropdown-item disabled>{{ state.me?.username }} · {{ isAdmin ? '管理员' : '普通用户' }}</el-dropdown-item>
-                <el-dropdown-item command="account" divided :icon="Setting">账号设置</el-dropdown-item>
+                <el-dropdown-item command="theme" divided :icon="Brush">更换主题</el-dropdown-item>
+        <el-dropdown-item command="account" :icon="Setting">账号设置</el-dropdown-item>
                 <el-dropdown-item command="logout" :icon="SwitchButton">退出登录</el-dropdown-item>
               </el-dropdown-menu>
             </template>
@@ -94,6 +90,7 @@
     <AccountDialog v-model="accountVisible" @saved="onAccountSaved" />
     <NotifyDrawer v-model="notifyVisible" @read="onNotifyRead" />
   </div>
+  <ThemeGallery v-model="themeDlg" />
 </template>
 
 <script setup>
@@ -102,12 +99,13 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   EditPen, Tickets, Clock, Files, DataAnalysis, User, Document,
-  FolderOpened, Coin, Bell, ArrowDown, Setting, SwitchButton, Box, Stamp
+  FolderOpened, Coin, Bell, ArrowDown, Setting, SwitchButton, Box, Stamp, Brush
 } from '@element-plus/icons-vue'
 
 import { api } from '../api'
 import { state, isAdmin, can, refreshBadges, applyStats } from '../store'
-import { SKINS, skin, applySkin } from '../theme'
+import { skin } from '../theme'
+import ThemeGallery from '../components/ThemeGallery.vue'
 import AccountDialog from '../components/AccountDialog.vue'
 import NotifyDrawer from '../components/NotifyDrawer.vue'
 
@@ -160,6 +158,7 @@ const latestNotice = ref(null)
 /** 顶栏时钟 */
 const clockText = ref('')
 let badgeTimer = null
+const themeDlg = ref(false)
 let clockTimer = null
 
 function tickClock() {
@@ -228,6 +227,10 @@ function onNotifyRead(unread) {
 }
 
 async function onUserCommand(cmd) {
+  if (cmd === 'theme') {
+    themeDlg.value = true
+    return
+  }
   if (cmd === 'account') {
     accountVisible.value = true
   } else if (cmd === 'logout') {
