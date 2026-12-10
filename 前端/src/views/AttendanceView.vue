@@ -172,7 +172,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'
 import { Solar } from 'lunar-javascript'
@@ -212,6 +212,22 @@ const STATUS = {
 function statusText(s) { return (STATUS[s] || ['—', 'info'])[0] }
 function statusType(s) { return (STATUS[s] || ['—', 'info'])[1] }
 function shortTime(t) { return t ? String(t).slice(5, 16) : '—' }
+
+/** 静默刷新：只读本地库，不动钉钉，不弹提示 */
+async function silentRefresh() {
+  if (document.visibilityState !== 'visible') return
+  if (loading.value) return
+  try {
+    const r = await api.attendanceToday()
+    Object.assign(data, {
+      date: r.date, weekday: r.weekday, weekend: r.weekend,
+      total: r.total, checked: r.checked, late: r.late, absent: r.absent,
+      leave: r.leave, rows: r.rows || [], synced_at: r.synced_at
+    })
+  } catch (e) {
+    /* 静默失败，别打扰用户 */
+  }
+}
 
 async function load(force = false) {
   loading.value = true
@@ -486,9 +502,26 @@ async function exportMonth() {
   }
 }
 
+let autoTimer = null
+
+function startAutoRefresh() {
+  autoTimer = setInterval(silentRefresh, 60000)
+  document.addEventListener('visibilitychange', onVisible)
+}
+
+function onVisible() {
+  if (document.visibilityState === 'visible') silentRefresh()
+}
+
 onMounted(() => {
   load(false)
   loadMonth()
+  startAutoRefresh()          // 每分钟静默刷新一次（只读本地库，不碰钉钉）
+})
+
+onBeforeUnmount(() => {
+  if (autoTimer) clearInterval(autoTimer)
+  document.removeEventListener('visibilitychange', onVisible)
 })
 </script>
 

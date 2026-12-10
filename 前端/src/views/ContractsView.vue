@@ -849,32 +849,43 @@ onMounted(async () => {
 <style scoped>
 .set-bar {
   display: flex; align-items: center; gap: 10px;
-  padding: 10px 16px; border-bottom: 1px solid #EEF1F5;
-  background: #FAFBFD;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--el-border-color-lighter, #EEF1F5);
+  background: var(--hover-bg, #FAFBFD);
 }
-.set-label { font-size: 12.5px; color: #6B7280; flex: none; }
+.set-label { font-size: 12.5px; color: var(--brand-text-3, #6B7280); flex: none; }
 .set-chips { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .set-chip {
   display: inline-flex; align-items: baseline; gap: 5px;
   padding: 5px 12px; border-radius: 16px;
-  background: #fff; border: 1px solid #E2E8F0;
-  font-size: 12.5px; color: #4B5563; cursor: pointer;
+  background: var(--panel-bg, #fff);
+  border: 1px solid var(--el-border-color, #E2E8F0);
+  font-size: 12.5px; color: var(--brand-text, #4B5563); cursor: pointer;
   transition: all .15s;
 }
-.set-chip:hover { border-color: #B9CDE8; color: #1B4F8C; }
+.set-chip:hover {
+  border-color: var(--brand-accent, #B9CDE8);
+  color: var(--brand-primary, #1B4F8C);
+}
 .set-chip.on {
-  background: #1B4F8C; border-color: #1B4F8C; color: #fff;
+  background: var(--brand-primary, #1B4F8C);
+  border-color: var(--brand-primary, #1B4F8C);
+  color: #fff;
 }
 .set-chip b { font-size: 12px; font-weight: 600; opacity: .85; }
 
 .set-summary {
   display: flex; align-items: center; gap: 26px; flex-wrap: wrap;
-  padding: 12px 16px; background: #F4F7FC;
-  border-bottom: 1px solid #E3EAF4;
+  padding: 12px 16px;
+  background: var(--selbar-bg, #F4F7FC);
+  border-bottom: 1px solid var(--el-border-color-lighter, #E3EAF4);
 }
-.ss-item { font-size: 12.5px; color: #6B7280; display: flex; align-items: baseline; gap: 6px; }
+.ss-item {
+  font-size: 12.5px; color: var(--brand-text-3, #6B7280);
+  display: flex; align-items: baseline; gap: 6px;
+}
 .ss-item b { font-size: 15px; color: var(--brand-text); font-variant-numeric: tabular-nums; }
-.ss-k { color: #94A3B8; }
+.ss-k { color: var(--brand-text-3, #94A3B8); }
 .ss-item b.green { color: #2E7D32; }
 .ss-item b.red { color: #C62828; }
 

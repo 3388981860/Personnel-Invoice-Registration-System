@@ -20,6 +20,9 @@ import java.util.Map;
 @Service
 public class AttendanceAutoSyncService {
 
+    /** 失败退避：到这个时间点之前不再尝试同步 */
+    private volatile long syncBackoffUntil = 0L;
+
     private static final Logger log = LoggerFactory.getLogger(AttendanceAutoSyncService.class);
 
     private final AttendanceService daily;
@@ -64,8 +67,21 @@ public class AttendanceAutoSyncService {
         }
     }
 
-    /** 把最近 n 天（含今天）逐人拉一遍 */
+    /** 把最近 n 天（含今天）逐人拉一遍；周末直接跳过，省调用量 */
     private void runRecent(int n) {
+        LocalDate today0 = LocalDate.now();
+        java.time.DayOfWeek w = today0.getDayOfWeek();
+        if (w == java.time.DayOfWeek.SATURDAY || w == java.time.DayOfWeek.SUNDAY) {
+            log.info("周末不自动同步考勤，跳过（需要的话可以在页面手动刷新）");
+            return;
+        }
+
+        // 上次失败过就等一会儿再试，别一分钟撞十几次把配额刷光
+        if (System.currentTimeMillis() < syncBackoffUntil) {
+            log.info("考勤同步失败退避中，暂停到 {}", new java.util.Date(syncBackoffUntil));
+            return;
+        }
+
         List<Map<String, Object>> members;
         try {
             members = ding.directory();
@@ -92,5 +108,10 @@ public class AttendanceAutoSyncService {
             }
         }
         log.info("自动同步最近 {} 天：成功 {}，失败 {}", n, ok, fail);
+        if (fail > 0 && ok == 0) {
+            // 全军覆没：多半是 token/权限出问题，退避 10 分钟
+            syncBackoffUntil = System.currentTimeMillis() + 10 * 60 * 1000L;
+            log.warn("考勤同步全部失败，10 分钟内不再重试");
+        }
     }
 }

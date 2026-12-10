@@ -116,7 +116,8 @@ public class DingTalkService {
     /** 通讯录缓存（10 分钟），避免每次导出都重新遍历部门 */
     private volatile List<Map<String, Object>> cacheDir;
     private volatile long cacheAt;
-    private static final long CACHE_MS = 10 * 60 * 1000L;
+    /** 通讯录缓存：基本不变，6 小时读一次就够了（原来 10 分钟，一天多读十几次） */
+    private static final long CACHE_MS = 6 * 60 * 60 * 1000L;
 
     public List<Map<String, Object>> directory() {
         List<Map<String, Object>> cached = cacheDir;

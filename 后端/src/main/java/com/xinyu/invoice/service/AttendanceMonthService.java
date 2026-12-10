@@ -124,11 +124,33 @@ public class AttendanceMonthService {
         String to = month.atEndOfMonth().toString();
 
         java.util.Set<String> exempt = daily.exemptIds();
+
+        // 出勤只认「工作日历里的工作日」：周末/节假日的打卡不算出勤，
+        // 否则会出现 22/21 = 104.8% 这种超过 100% 的数。
+        List<String> workdayStrs = days.stream().map(LocalDate::toString).toList();
+        // 已经过完的工作日（不含今天）：缺卡只按这些天算
+        List<String> elapsedStrs = days.stream()
+                .filter(d -> d.isBefore(today))
+                .map(LocalDate::toString).toList();
+        int elapsedWorkdays = elapsedStrs.size();
+
+        Map<String, java.util.Set<String>> punchDays = new java.util.HashMap<>();
+        if (!workdayStrs.isEmpty()) {
+            String placeholders = String.join(",", java.util.Collections.nCopies(workdayStrs.size(), "?"));
+            List<Object> args = new ArrayList<>(workdayStrs);
+            for (Map<String, Object> a : jdbc.queryForList(
+                    "SELECT dt_userid, work_date"
+                            + " FROM attendance_daily"
+                            + " WHERE on_duty IS NOT NULL AND on_duty <> ''"
+                            + "   AND work_date IN (" + placeholders + ")", args.toArray())) {
+                punchDays.computeIfAbsent(str(a.get("dt_userid")), k -> new java.util.HashSet<>())
+                        .add(str(a.get("work_date")));
+            }
+        }
+
         List<Map<String, Object>> rows = new ArrayList<>();
         for (Map<String, Object> r : jdbc.queryForList(
                 "SELECT name, dt_userid,"
-                        + " COUNT(DISTINCT CASE WHEN on_duty IS NOT NULL AND on_duty <> ''"
-                        + "   THEN work_date END) AS attended,"
                         + " SUM(CASE WHEN on_result LIKE '%Late%' THEN 1 ELSE 0 END) AS late,"
                         + " SUM(CASE WHEN off_result LIKE '%Early%' THEN 1 ELSE 0 END) AS early,"
                         + " SUM(CASE WHEN has_leave = 1 THEN 1 ELSE 0 END) AS leave_days,"
@@ -139,9 +161,18 @@ public class AttendanceMonthService {
             if (exempt.contains(str(r.get("dt_userid")))) {
                 continue;                       // 免考勤的人不进统计
             }
-            int attended = num(r.get("attended"));
+            java.util.Set<String> myDays = punchDays.getOrDefault(
+                    str(r.get("dt_userid")), java.util.Set.of());
+            int attended = myDays.size();
+            // 今天还没同步完打卡，不算缺卡
+            int attendedElapsed = 0;
+            for (String d : elapsedStrs) {
+                if (myDays.contains(d)) {
+                    attendedElapsed++;
+                }
+            }
             int leave = num(r.get("leave_days"));
-            int absent = Math.max(0, workdays - attended - leave);
+            int absent = Math.max(0, elapsedWorkdays - attendedElapsed - leave);
             Map<String, Object> one = new LinkedHashMap<>();
             one.put("name", r.get("name"));
             one.put("attended", attended);
@@ -150,13 +181,18 @@ public class AttendanceMonthService {
             one.put("leave_days", leave);
             one.put("fix_days", num(r.get("fix_days")));
             one.put("absent", absent);
-            one.put("rate", workdays == 0 ? 0 : Math.round(attended * 1000.0 / workdays) / 10.0);
+            int base = month.equals(YearMonth.from(today)) ? elapsedWorkdays : workdays;
+            int got = month.equals(YearMonth.from(today)) ? attendedElapsed : attended;
+            double rate = base == 0 ? 100.0 : Math.min(100.0, got * 100.0 / base);
+            one.put("rate", Math.round(rate * 10) / 10.0);
+            one.put("elapsed_workdays", elapsedWorkdays);
             rows.add(one);
         }
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("month", month.toString());
         out.put("workdays", workdays);
+        out.put("elapsed_workdays", elapsedWorkdays);
         out.put("rows", rows);
         out.put("syncing", Boolean.TRUE.equals(jobState(month.toString()).get("running")));
         out.put("job", jobState(month.toString()));
