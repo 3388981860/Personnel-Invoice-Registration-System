@@ -8,10 +8,20 @@
         <template v-for="group in visibleGroups" :key="group.name">
           <div class="sb-group">{{ group.name }}</div>
           <div
-            v-for="item in group.items"
+            v-for="(item, idx) in group.items"
             :key="item.name"
             class="sb-item"
-            :class="{ on: route.name === item.name }"
+            :class="{
+              on: route.name === item.name,
+              dragging: drag && drag.name === item.name,
+              'drag-over': dragOver.group === group.name && dragOver.idx === idx
+            }"
+            draggable="true"
+            @dragstart="onDragStart($event, group, item)"
+            @dragover.prevent="onDragOver($event, group, idx)"
+            @dragleave="onDragLeave(group, idx)"
+            @drop.prevent="onDrop(group, idx)"
+            @dragend="onDragEnd"
             @click="go(item)"
           >
             <el-icon><component :is="item.icon" /></el-icon>
@@ -94,13 +104,13 @@
 </template>
 
 <script setup>
-import { computed, ref, onMounted, onBeforeUnmount, onUnmounted } from 'vue'
+import { computed, ref, onMounted, onBeforeUnmount, onUnmounted , reactive , watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   EditPen, Tickets, Clock, Files, DataAnalysis, User, Document,
   FolderOpened, Coin, Bell, ArrowDown, Setting, SwitchButton, Box, Stamp, Brush
-} from '@element-plus/icons-vue'
+, List } from '@element-plus/icons-vue'
 
 import { api } from '../api'
 import { state, isAdmin, can, refreshBadges, applyStats } from '../store'
@@ -119,6 +129,7 @@ const allGroups = [
     name: '业务',
     items: [
       { name: 'entry', title: '新建报销单', icon: EditPen },
+      { name: 'todos', title: '待办', icon: List },
       { name: 'ledger', title: '发票登记', icon: Tickets },
       { name: 'pending', title: '待审核', icon: Clock, perm: 'review' },
       { name: 'seal', title: '用印申请', icon: Stamp },
@@ -141,13 +152,103 @@ const allGroups = [
   }
 ]
 
-/** 只留下有权限的菜单项；整组都空就不显示这一组 */
+/* ---------------- 菜单拖拽排序（按账号存在本地） ---------------- */
+const ORDER_KEY = () => `sb-order-${state.me?.id || 'anon'}`
+
+const savedOrder = ref({})
+try {
+  savedOrder.value = JSON.parse(localStorage.getItem(ORDER_KEY()) || '{}')
+} catch (e) {
+  savedOrder.value = {}
+}
+
+// 登录态变化后重新读取该账号保存的顺序
+watch(() => state.me?.id, () => {
+  try {
+    savedOrder.value = JSON.parse(localStorage.getItem(ORDER_KEY()) || '{}')
+  } catch (e) {
+    savedOrder.value = {}
+  }
+})
+
+const drag = ref(null)                       // 正在拖的项
+const dragOver = reactive({ group: '', idx: -1 })
+let justDragged = false
+
+function onDragStart(e, group, item) {
+  drag.value = { name: item.name, group: group.name }
+  justDragged = false
+  try {
+    e.dataTransfer.effectAllowed = 'move'
+    e.dataTransfer.setData('text/plain', item.name)
+  } catch (err) {
+    /* 忽略 */
+  }
+}
+
+function onDragOver(e, group, idx) {
+  if (!drag.value || drag.value.group !== group.name) return
+  dragOver.group = group.name
+  dragOver.idx = idx
+}
+
+function onDragLeave(group, idx) {
+  if (dragOver.group === group && dragOver.idx === idx) {
+    dragOver.idx = -1
+  }
+}
+
+function onDrop(group, idx) {
+  const from = drag.value
+  dragOver.idx = -1
+  dragOver.group = ''
+  if (!from || from.group !== group.name) {
+    drag.value = null
+    return
+  }
+  // 当前组实际的顺序
+  const names = group.items.map(i => i.name)
+  const oldIdx = names.indexOf(from.name)
+  if (oldIdx < 0 || oldIdx === idx) {
+    drag.value = null
+    return
+  }
+  names.splice(oldIdx, 1)
+  names.splice(idx, 0, from.name)
+
+  savedOrder.value = { ...savedOrder.value, [group.name]: names }
+  try {
+    localStorage.setItem(ORDER_KEY(), JSON.stringify(savedOrder.value))
+  } catch (e) {
+    /* 存不了就算了，本次会话仍然生效 */
+  }
+  justDragged = true
+  drag.value = null
+}
+
+function onDragEnd() {
+  drag.value = null
+  dragOver.idx = -1
+  dragOver.group = ''
+  // 拖完紧跟着会触发 click，忽略掉
+  setTimeout(() => { justDragged = false }, 60)
+}
+
+/** 只留下有权限的菜单项；整组都空就不显示这一组；按保存的顺序排 */
 const visibleGroups = computed(() =>
   allGroups
-    .map(g => ({
-      ...g,
-      items: g.items.filter(it => !it.perm || can(it.perm))
-    }))
+    .map(g => {
+      const items = g.items.filter(it => !it.perm || can(it.perm))
+      const order = savedOrder.value[g.name]
+      if (Array.isArray(order) && order.length) {
+        items.sort((a, b) => {
+          const ia = order.indexOf(a.name)
+          const ib = order.indexOf(b.name)
+          return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib)
+        })
+      }
+      return { ...g, items }
+    })
     .filter(g => g.items.length > 0)
 )
 
@@ -197,6 +298,7 @@ function money(v) {
 }
 
 function go(item) {
+  if (justDragged) return
   if (route.name === item.name) return
   router.push({ name: item.name })
 }

@@ -16,7 +16,8 @@ const routes = [
     children: [
       { path: '', redirect: '/entry' },
       { path: 'entry', name: 'entry', component: () => import('./views/EntryView.vue'), meta: { title: '新建报销单', group: '业务' } },
-      { path: 'ledger', name: 'ledger', component: () => import('./views/LedgerView.vue'), meta: { title: '发票登记', group: '业务' } },
+      { path: 'todos', name: 'todos', component: () => import('./views/TodoView.vue'), meta: { title: '待办', group: '业务' } },
+   { path: 'ledger', name: 'ledger', component: () => import('./views/LedgerView.vue'), meta: { title: '发票登记', group: '业务' } },
       { path: 'pending', name: 'pending', component: () => import('./views/LedgerView.vue'), meta: { title: '待审核', group: '业务', perm: 'review', review: 'submitted' } },
         { path: 'notice', name: 'notice', component: () => import('./views/NoticeView.vue'), meta: { title: '公告', group: '业务' } },
   { path: 'tools', name: 'tools', component: () => import('./views/ToolsView.vue'), meta: { title: '工具箱', group: '业务' } },

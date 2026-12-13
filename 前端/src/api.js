@@ -215,6 +215,19 @@ export const api = {
 
   dingtalkPicker: () => get('/api/dingtalk/picker'),
 
+  // 待办
+  todos: (query) => get('/api/todos', query),
+  todoSave: (body) => post('/api/todo/save', body),
+  todoToggle: (body) => post('/api/todo/toggle', body),
+  todoDelete: (body) => post('/api/todo/delete', body),
+  todoDeps: (body) => post('/api/todo/deps', body),
+  todoCandidates: (id) => get('/api/todo/candidates', { id }),
+  todoFolderSave: (body) => post('/api/todo_folder/save', body),
+  todoFolderDelete: (body) => post('/api/todo_folder/delete', body),
+  todoAttachments: (taskId) => get('/api/todo/attachments', { task_id: taskId }),
+  todoAttachDelete: (body) => post('/api/todo/attach/delete', body),
+  todoWeekly: (query) => get('/api/todo/weekly', query),
+
   // 固定资产
   assets: (query) => get('/api/assets', query),
   assetSave: (body) => post('/api/asset/save', body),

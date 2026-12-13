@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>人数科技 · 办公室 3D 示意图</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #14171c; }
+  #app { width: 100%; height: 100%; display: block; }
+  .hud {
+    position: fixed; left: 16px; top: 16px; z-index: 10;
+    font: 13px/1.6 "Microsoft YaHei", system-ui, sans-serif;
+    color: #e5e7eb; background: rgba(20, 23, 28, .78);
+    border: 1px solid rgba(255,255,255,.12); border-radius: 8px;
+    padding: 12px 14px; backdrop-filter: blur(8px);
+  }
+  .hud b { font-size: 14px; letter-spacing: .5px; }
+  .hud .sub { color: #9ca3af; font-size: 12px; margin-top: 2px; }
+  .hud .hint { color: #6b7280; font-size: 11.5px; margin-top: 8px; }
+  .views {
+    position: fixed; right: 16px; top: 16px; z-index: 10;
+    display: flex; gap: 8px; flex-wrap: wrap; max-width: 420px; justify-content: flex-end;
+  }
+  .views button {
+    font: 12.5px "Microsoft YaHei", sans-serif;
+    color: #d1d5db; background: rgba(30, 34, 42, .85);
+    border: 1px solid rgba(255,255,255,.14); border-radius: 16px;
+    padding: 6px 13px; cursor: pointer; transition: all .15s;
+  }
+  .views button:hover { background: rgba(60, 70, 90, .9); color: #fff; }
+  .views button.on { background: #1B4F8C; border-color: #3D7CC4; color: #fff; }
+  .tip {
+    position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
+    z-index: 10; font: 12px "Microsoft YaHei", sans-serif; color: #6b7280;
+  }
+  .loading {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: #9ca3af; font: 14px "Microsoft YaHei", sans-serif; z-index: 20;
+    background: #14171c;
+  }
+</style>
+</head>
+<body>
+<canvas id="app"></canvas>
+
+<div class="hud">
+  <b>人数科技 · 办公室</b>
+  <div class="sub">示意模型 · 尺寸为估算，可后续校准</div>
+  <div class="hint">左键转视角 · 中键/右键平移 · 滚轮缩放</div>
+</div>
+
+<div class="views" id="views"></div>
+<div class="tip">提示：点工位能看到编号，后续可接资产系统数据</div>
+<div class="loading" id="loading">正在加载场景…</div>
+
+<script type="importmap">
+{ "imports": { "three": "./lib/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from './lib/three.module.js'
+import { OrbitControls } from './lib/OrbitControls.js'
+
+/* ------------------------------------------------------------------
+   尺寸（米）。按照片估算，后续按真实平面图校准：
+   办公室 20 × 12，层高 3.2
+   ------------------------------------------------------------------ */
+const ROOM = { w: 20, d: 12, h: 3.2 }
+const C = {
+  floor: 0x8d939b,
+  carpet: 0x8a9099,
+  wall: 0xf2f3f5,
+  marbleWall: 0xe9e7e4,
+  wood: 0xc8a97e,
+  deskTop: 0xe8dfd1,
+  deskLeg: 0xb8a68d,
+  divider: 0xd9d2c4,
+  chair: 0x23262a,
+  ceil: 0x3c4249,
+  glass: 0xb9d3e6,
+  green: 0x3f7d3c,
+  pot: 0xf2f0ec,
+  dark: 0x2a2e33,
+  logoRed: 0xb8452f
+}
+
+const scene = new THREE.Scene()
+scene.background = new THREE.Color(0x0f1216)
+scene.fog = new THREE.Fog(0x0f1216, 34, 62)
+
+const canvas = document.getElementById('app')
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+renderer.setSize(innerWidth, innerHeight)
+renderer.shadowMap.enabled = true
+renderer.shadowMap.type = THREE.PCFSoftShadowMap
+renderer.toneMapping = THREE.ACESFilmicToneMapping
+renderer.toneMappingExposure = 0.82
+
+const camera = new THREE.PerspectiveCamera(52, innerWidth / innerHeight, 0.1, 200)
+const controls = new OrbitControls(camera, renderer.domElement)
+controls.enableDamping = true
+controls.dampingFactor = 0.08
+controls.maxPolarAngle = Math.PI / 2.06
+controls.minDistance = 3
+controls.maxDistance = 45
+controls.target.set(0, 1.1, 0)
+
+// 鼠标键：左键转视角、中键平移、右键也平移（跟 CAD 习惯一致）
+controls.mouseButtons = {
+  LEFT: THREE.MOUSE.ROTATE,
+  MIDDLE: THREE.MOUSE.PAN,
+  RIGHT: THREE.MOUSE.PAN
+}
+// 中键按下去浏览器会触发自动滚动，这里拦掉
+renderer.domElement.addEventListener('mousedown', (e) => {
+  if (e.button === 1) e.preventDefault()
+})
+renderer.domElement.addEventListener('auxclick', (e) => {
+  if (e.button === 1) e.preventDefault()
+})
+
+/* ---------------------------- 灯光 ---------------------------- */
+scene.add(new THREE.HemisphereLight(0xe8eef7, 0x3a4048, 0.85))
+scene.add(new THREE.AmbientLight(0xffffff, .22))
+
+const sun = new THREE.DirectionalLight(0xffffff, 1.1)
+sun.position.set(14, 18, 10)
+sun.castShadow = true
+sun.shadow.mapSize.set(2048, 2048)
+sun.shadow.camera.left = -22
+sun.shadow.camera.right = 22
+sun.shadow.camera.top = 18
+sun.shadow.camera.bottom = -18
+scene.add(sun)
+
+// 窗外补光
+const fill = new THREE.DirectionalLight(0xcfe0f5, .5)
+fill.position.set(-16, 8, -6)
+scene.add(fill)
+
+/* ---------------------------- 材质 ---------------------------- */
+const mat = {
+  wall: new THREE.MeshStandardMaterial({ color: 0xe4e6e9, roughness: .95 }),
+  marble: new THREE.MeshStandardMaterial({ color: C.marbleWall, roughness: .55, metalness: .05 }),
+  wood: new THREE.MeshStandardMaterial({ color: C.wood, roughness: .8 }),
+  deskTop: new THREE.MeshStandardMaterial({ color: C.deskTop, roughness: .75 }),
+  deskLeg: new THREE.MeshStandardMaterial({ color: C.deskLeg, roughness: .8 }),
+  divider: new THREE.MeshStandardMaterial({ color: C.divider, roughness: .9 }),
+  chair: new THREE.MeshStandardMaterial({ color: C.chair, roughness: .7 }),
+  ceil: new THREE.MeshStandardMaterial({ color: C.ceil, roughness: .95 }),
+  dark: new THREE.MeshStandardMaterial({ color: C.dark, roughness: .8 }),
+  glass: new THREE.MeshPhysicalMaterial({
+    color: C.glass, transparent: true, opacity: .18, roughness: .06,
+    metalness: 0, transmission: .8, side: THREE.DoubleSide
+  }),
+  green: new THREE.MeshStandardMaterial({ color: C.green, roughness: .85 }),
+  pot: new THREE.MeshStandardMaterial({ color: C.pot, roughness: .9 }),
+  metal: new THREE.MeshStandardMaterial({ color: 0x9aa1a8, roughness: .4, metalness: .7 }),
+  screen: new THREE.MeshStandardMaterial({ color: 0x1b2028, roughness: .35, metalness: .2 }),
+  light: new THREE.MeshBasicMaterial({ color: 0xfff6e2 })
+}
+
+/* ---------------------------- 纹理（用 canvas 画） ---------------------------- */
+function canvasTex(w, h, draw, repeat) {
+  const cv = document.createElement('canvas')
+  cv.width = w
+  cv.height = h
+  draw(cv.getContext('2d'), w, h)
+  const tex = new THREE.CanvasTexture(cv)
+  tex.anisotropy = 8
+  if (repeat) {
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping
+    tex.repeat.set(repeat[0], repeat[1])
+  }
+  return tex
+}
+
+// 地毯：灰底 + 黄绿细条
+const carpetTex = canvasTex(512, 512, (g, w, h) => {
+  g.fillStyle = '#767c85'
+  g.fillRect(0, 0, w, h)
+  for (let i = 0; i < 2200; i++) {
+    g.fillStyle = `rgba(${120 + Math.random() * 40},${126 + Math.random() * 40},${134 + Math.random() * 40},.5)`
+    g.fillRect(Math.random() * w, Math.random() * h, 3, 3)
+  }
+  for (let i = 0; i < 6; i++) {
+    g.fillStyle = 'rgba(190,205,90,.55)'
+    g.fillRect(0, i * 90 + 24, w, 3)
+  }
+}, [6, 4])
+
+// 大理石地砖
+const tileTex = canvasTex(512, 512, (g, w, h) => {
+  g.fillStyle = '#7d828a'
+  g.fillRect(0, 0, w, h)
+  for (let i = 0; i < 40; i++) {
+    g.strokeStyle = `rgba(${170 + Math.random() * 30},${175 + Math.random() * 30},${185 + Math.random() * 25},${.15 + Math.random() * .3})`
+    g.lineWidth = .6 + Math.random() * 1.6
+    g.beginPath()
+    let x = Math.random() * w, y = Math.random() * h
+    g.moveTo(x, y)
+    for (let k = 0; k < 5; k++) {
+      x += (Math.random() - .5) * 130
+      y += (Math.random() - .5) * 130
+      g.lineTo(x, y)
+    }
+    g.stroke()
+  }
+  g.strokeStyle = 'rgba(255,255,255,.07)'
+  g.lineWidth = 2
+  g.strokeRect(0, 0, w, h)
+}, [5, 3])
+
+// 大理石墙 + LOGO
+const logoWallTex = canvasTex(1024, 1024, (g, w, h) => {
+  g.fillStyle = '#eeece8'
+  g.fillRect(0, 0, w, h)
+  // 石纹
+  for (let i = 0; i < 34; i++) {
+    g.strokeStyle = `rgba(${118 + Math.random() * 45},${116 + Math.random() * 45},${114 + Math.random() * 45},${.35 + Math.random() * .45})`
+    g.lineWidth = 1.4 + Math.random() * 4
+    g.beginPath()
+    let x = Math.random() * w, y = Math.random() * h
+    g.moveTo(x, y)
+    for (let k = 0; k < 4; k++) {
+      x += (Math.random() - .5) * 260
+      y += (Math.random() - .5) * 200
+      g.lineTo(x, y)
+    }
+    g.stroke()
+  }
+  // LOGO 方块
+  const cx = w / 2, cy = h * 0.26
+  g.fillStyle = '#c8552f'
+  g.beginPath()
+  g.roundRect(cx - 70, cy - 70, 140, 140, 22)
+  g.fill()
+  g.fillStyle = '#f0b429'
+  g.beginPath()
+  g.roundRect(cx - 70, cy - 70, 140, 58, 20)
+  g.fill()
+  g.fillStyle = '#ffffff'
+  g.beginPath()
+  g.roundRect(cx - 46, cy - 10, 92, 20, 10)
+  g.fill()
+  // 文字
+  g.fillStyle = '#b8452f'
+  g.font = 'bold 108px "Microsoft YaHei", sans-serif'
+  g.textAlign = 'center'
+  g.fillText('人数科技', cx, cy + 205)
+  g.fillStyle = '#b8452f'
+  g.font = '30px Arial, sans-serif'
+  g.fillText('RENSHU  TECHNOLOGY', cx, cy + 252)
+})
+
+// 窗帘（灰色卷帘）
+const blindTex = canvasTex(64, 256, (g, w, h) => {
+  g.fillStyle = '#d7d9dc'
+  g.fillRect(0, 0, w, h)
+  for (let y = 0; y < h; y += 8) {
+    g.fillStyle = 'rgba(255,255,255,.55)'
+    g.fillRect(0, y, w, 3)
+  }
+}, [10, 1])
+
+/* ---------------------------- 楼板 / 墙 / 天花 ---------------------------- */
+const root = new THREE.Group()
+scene.add(root)
+
+// 地面：办公区地毯
+const carpet = new THREE.Mesh(
+  new THREE.PlaneGeometry(13.4, ROOM.d - 0.2),
+  new THREE.MeshStandardMaterial({ map: carpetTex, roughness: 1 })
+)
+carpet.rotation.x = -Math.PI / 2
+carpet.position.set(6.2, 0.01, 0)
+carpet.receiveShadow = true
+root.add(carpet)
+
+// 地面：走廊+前台 大理石
+const tile = new THREE.Mesh(
+  new THREE.PlaneGeometry(6.6, ROOM.d),
+  new THREE.MeshStandardMaterial({ map: tileTex, roughness: .35, metalness: .15 })
+)
+tile.rotation.x = -Math.PI / 2
+tile.position.set(-3.3, 0.011, 0)
+tile.receiveShadow = true
+root.add(tile)
+
+// 墙
+function wall(w, h, x, y, z, ry = 0, m = mat.wall) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, .18), m)
+  mesh.position.set(x, y, z)
+  mesh.rotation.y = ry
+  mesh.castShadow = true
+  mesh.receiveShadow = true
+  root.add(mesh)
+  return mesh
+}
+
+// 后墙（z = -d/2）
+wall(ROOM.w, ROOM.h, 0, ROOM.h / 2, -ROOM.d / 2)
+// 前墙（z = +d/2），留出窗
+wall(ROOM.w, ROOM.h, 0, ROOM.h / 2, ROOM.d / 2)
+// 左墙（x = -w/2）
+wall(ROOM.d, ROOM.h, -ROOM.w / 2, ROOM.h / 2, 0, Math.PI / 2)
+
+// 右墙（x = +w/2）—— 窗
+const rightWallTop = new THREE.Mesh(new THREE.BoxGeometry(.18, .7, ROOM.d), mat.wall)
+rightWallTop.position.set(ROOM.w / 2, ROOM.h - .35, 0)
+root.add(rightWallTop)
+
+// 天花
+const ceil = new THREE.Mesh(
+  new THREE.PlaneGeometry(ROOM.w, ROOM.d),
+  mat.ceil
+)
+ceil.rotation.x = Math.PI / 2
+ceil.position.y = ROOM.h
+root.add(ceil)
+
+/* ---------------------------- 大窗（右墙） ---------------------------- */
+const windowGroup = new THREE.Group()
+root.add(windowGroup)
+
+// 窗框
+for (let i = 0; i <= 5; i++) {
+  const mullion = new THREE.Mesh(new THREE.BoxGeometry(.12, 2.5, .12), mat.metal)
+  mullion.position.set(ROOM.w / 2 - .02, 1.25, -ROOM.d / 2 + .1 + i * (ROOM.d - .2) / 5)
+  windowGroup.add(mullion)
+}
+
+// 卷帘（半降）
+const blind = new THREE.Mesh(
+  new THREE.PlaneGeometry(ROOM.d - .2, 1.35),
+  new THREE.MeshStandardMaterial({ map: blindTex, roughness: .95, side: THREE.DoubleSide })
+)
+blind.rotation.y = -Math.PI / 2
+blind.position.set(ROOM.w / 2 - .12, 2.5 - .67, 0)
+windowGroup.add(blind)
+
+// 窗外城市背景
+const cityTex = canvasTex(1024, 512, (g, w, h) => {
+  const sky = g.createLinearGradient(0, 0, 0, h)
+  sky.addColorStop(0, '#cfe3f2')
+  sky.addColorStop(1, '#e8eef3')
+  g.fillStyle = sky
+  g.fillRect(0, 0, w, h)
+  for (let i = 0; i < 26; i++) {
+    const bw = 40 + Math.random() * 90
+    const bh = 120 + Math.random() * 300
+    const x = Math.random() * w
+    g.fillStyle = `rgba(${160 + Math.random() * 40},${175 + Math.random() * 35},${190 + Math.random() * 30},.55)`
+    g.fillRect(x, h - bh, bw, bh)
+  }
+})
+const city = new THREE.Mesh(
+  new THREE.PlaneGeometry(26, 13),
+  new THREE.MeshBasicMaterial({ map: cityTex })
+)
+city.rotation.y = -Math.PI / 2
+city.position.set(ROOM.w / 2 + 4.5, 6, 0)
+root.add(city)
+
+/* ---------------------------- 线性灯带 ---------------------------- */
+for (let z = -4; z <= 4; z += 4) {
+  for (const x of [-4.2, 1.2, 6.6]) {
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(4.6, .06, .12), mat.light)
+    strip.position.set(x, ROOM.h - .16, z)
+    root.add(strip)
+    const pl = new THREE.PointLight(0xfff2dd, 14, 14, 2)
+    pl.position.set(x, ROOM.h - .35, z)
+    root.add(pl)
+  }
+}
+// 天花管道（一点工业感）
+for (const z of [-3.4, 3.4]) {
+  const duct = new THREE.Mesh(new THREE.BoxGeometry(11, .28, .5), mat.dark)
+  duct.position.set(3, ROOM.h - .38, z)
+  root.add(duct)
+}
+
+/* ---------------------------- 前台 ---------------------------- */
+const reception = new THREE.Group()
+reception.position.set(-6.4, 0, -1.2)
+root.add(reception)
+
+// LOGO 墙
+const logoWall = new THREE.Mesh(new THREE.BoxGeometry(.22, ROOM.h, 6.4),
+  new THREE.MeshStandardMaterial({ map: logoWallTex, roughness: .5 }))
+logoWall.position.set(-0.9, ROOM.h / 2, 0)
+logoWall.castShadow = true
+reception.add(logoWall)
+
+// 木饰面过渡墙
+const woodPanel = new THREE.Mesh(new THREE.BoxGeometry(.2, ROOM.h, 1.6), mat.wood)
+woodPanel.position.set(-0.9, ROOM.h / 2, 4)
+reception.add(woodPanel)
+
+// 前台台体
+const counterTop = new THREE.Mesh(new THREE.BoxGeometry(1.0, .12, 5.6), mat.marble)
+counterTop.position.set(1.6, 1.02, 0)
+counterTop.castShadow = true
+reception.add(counterTop)
+
+const counterBody = new THREE.Mesh(new THREE.BoxGeometry(.9, .96, 5.4),
+  new THREE.MeshStandardMaterial({ color: 0xefece7, roughness: .6 }))
+counterBody.position.set(1.65, .5, 0)
+counterBody.castShadow = true
+reception.add(counterBody)
+
+// 格栅底座
+const grille = new THREE.Mesh(new THREE.BoxGeometry(.92, .95, 1.5), mat.dark)
+grille.position.set(1.66, .48, -1.9)
+reception.add(grille)
+
+// 台面盆栽
+function plant(x, y, z, s = 1) {
+  const g = new THREE.Group()
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(.22 * s, .18 * s, .32 * s, 14), mat.pot)
+  pot.position.y = .16 * s
+  g.add(pot)
+  for (let i = 0; i < 7; i++) {
+    const leaf = new THREE.Mesh(new THREE.SphereGeometry(.17 * s, 8, 6), mat.green)
+    leaf.scale.set(1, .55, 1.1)
+    leaf.position.set((Math.random() - .5) * .42 * s, .38 * s + Math.random() * .16 * s,
+      (Math.random() - .5) * .42 * s)
+    g.add(leaf)
+  }
+  g.position.set(x, y, z)
+  g.traverse(o => { if (o.isMesh) o.castShadow = true })
+  return g
+}
+reception.add(plant(1.62, 1.08, 1.85, 0.72))
+reception.add(plant(1.62, 1.08, -1.5, 0.66))
+
+// 前台椅子
+const seat = new THREE.Mesh(new THREE.BoxGeometry(.55, .12, .55), mat.chair)
+seat.position.set(-0.1, .48, 0)
+reception.add(seat)
+const back = new THREE.Mesh(new THREE.BoxGeometry(.55, .6, .1), mat.chair)
+back.position.set(-0.1, .82, -.28)
+reception.add(back)
+
+/* ---------------------------- 玻璃隔断办公室 ---------------------------- */
+function glassOffice(cx, cz, w, d) {
+  const g = new THREE.Group()
+  const h = 2.6
+  const glassPanels = [
+    [w, 0, d / 2, 0],           // 前
+    [d, w / 2, 0, Math.PI / 2]  // 右
+  ]
+  for (const [len, ox, oz, ry] of glassPanels) {
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(len, h), mat.glass)
+    p.position.set(ox, h / 2, oz)
+    p.rotation.y = ry
+    g.add(p)
+  }
+  // 立柱
+  for (const [x, z] of [[-w / 2, -d / 2], [w / 2, -d / 2], [-w / 2, d / 2], [w / 2, d / 2]]) {
+    const col = new THREE.Mesh(new THREE.BoxGeometry(.1, h, .1), mat.metal)
+    col.position.set(x, h / 2, z)
+    g.add(col)
+  }
+  // 磨砂条
+  for (let i = 0; i < 3; i++) {
+    const band = new THREE.Mesh(new THREE.PlaneGeometry(w, .12),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: .5 }))
+    band.position.set(0, .6 + i * .55, d / 2 + .01)
+    g.add(band)
+  }
+  // 里面的桌子和椅子
+  const desk = new THREE.Mesh(new THREE.BoxGeometry(1.6, .06, .8), mat.deskTop)
+  desk.position.set(0, .74, -.2)
+  g.add(desk)
+  const chair = new THREE.Mesh(new THREE.BoxGeometry(.5, .55, .5), mat.chair)
+  chair.position.set(0, .3, .9)
+  g.add(chair)
+  g.position.set(cx, 0, cz)
+  g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true } })
+  return g
+}
+root.add(glassOffice(8.6, -4.4, 4.4, 3.0))
+root.add(glassOffice(8.6, 2.2, 4.4, 3.0))
+
+/* ---------------------------- 工位阵列 ---------------------------- */
+function desk(cx, cz, rotY = 0) {
+  const g = new THREE.Group()
+  // 桌面
+  const top = new THREE.Mesh(new THREE.BoxGeometry(1.6, .06, .78), mat.deskTop)
+  top.position.y = .74
+  top.castShadow = true
+  top.receiveShadow = true
+  g.add(top)
+  // 挡板
+  const diver = new THREE.Mesh(new THREE.BoxGeometry(1.6, .42, .05), mat.divider)
+  diver.position.set(0, .95, -.36)
+  g.add(diver)
+  // 桌腿 + 三抽柜
+  const drawer = new THREE.Mesh(new THREE.BoxGeometry(.44, .68, .72), mat.deskLeg)
+  drawer.position.set(-.5, .34, 0)
+  drawer.castShadow = true
+  g.add(drawer)
+  const leg = new THREE.Mesh(new THREE.BoxGeometry(.06, .72, .06), mat.metal)
+  leg.position.set(.7, .36, -.3)
+  g.add(leg)
+  const leg2 = leg.clone()
+  leg2.position.z = .3
+  g.add(leg2)
+
+  // 显示器
+  const mon = new THREE.Mesh(new THREE.BoxGeometry(.62, .36, .03), mat.screen)
+  mon.position.set(.15, 1.16, -.24)
+  mon.rotation.x = -.06
+  g.add(mon)
+  const stand = new THREE.Mesh(new THREE.BoxGeometry(.06, .22, .06), mat.metal)
+  stand.position.set(.15, .97, -.24)
+  g.add(stand)
+
+  // 键盘
+  const kb = new THREE.Mesh(new THREE.BoxGeometry(.42, .02, .14), mat.dark)
+  kb.position.set(.2, .78, -.02)
+  g.add(kb)
+
+  // 椅子
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(.5, .08, .48), mat.chair)
+  seat.position.set(0, .45, .62)
+  seat.castShadow = true
+  g.add(seat)
+  const backr = new THREE.Mesh(new THREE.BoxGeometry(.5, .58, .07), mat.chair)
+  backr.position.set(0, .76, .86)
+  backr.castShadow = true
+  g.add(backr)
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .42, 8), mat.metal)
+  pole.position.set(0, .24, .62)
+  g.add(pole)
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(.28, .28, .03, 12), mat.dark)
+  base.position.set(0, .03, .62)
+  g.add(base)
+
+  // 小绿植（随机）
+  if (Math.random() > .35) {
+    g.add(plant(.55, .77, -.18, .55))
+  }
+
+  g.position.set(cx, 0, cz)
+  g.rotation.y = rotY
+  g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true } })
+  return g
+}
+
+// 两排背靠背：4 × 2 = 8 组，一组 2 个工位 → 16 个座位
+const seatPositions = []
+for (let row = 0; row < 2; row++) {
+  for (let col = 0; col < 4; col++) {
+    const x = 1.6 + col * 2.0
+    const zBase = -2.4 + row * 5.2
+    // 上排朝 -z，下排朝 +z
+    const rot = row === 0 ? 0 : Math.PI
+    root.add(desk(x, zBase + (row === 0 ? 0 : .9), rot))
+    root.add(desk(x, zBase + (row === 0 ? .9 : 0), row === 0 ? Math.PI : 0))
+    seatPositions.push({ x, z: zBase + (row === 0 ? .45 : .45), id: seatPositions.length + 1 })
+  }
+}
+
+// 工位之间的小书架（照片里那种木色矮柜）
+for (const [x, z] of [[0.4, 0], [5.4, 0], [5.4, 5.2]]) {
+  const shelf = new THREE.Mesh(new THREE.BoxGeometry(.7, 1.0, 1.7), mat.wood)
+  shelf.position.set(x, .5, z)
+  shelf.castShadow = true
+  root.add(shelf)
+}
+
+/* ---------------------------- 靠墙文件柜 / 打印机 ---------------------------- */
+function cabinet(x, z, ry = 0) {
+  const g = new THREE.Group()
+  const body = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.0, .45), mat.wood)
+  body.position.y = 1.0
+  body.castShadow = true
+  g.add(body)
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(2.0, .95, .04), mat.glass)
+  glass.position.set(0, 1.42, .23)
+  g.add(glass)
+  g.position.set(x, 0, z)
+  g.rotation.y = ry
+  return g
+}
+root.add(cabinet(4.2, -5.6))
+root.add(cabinet(9.6, 5.4, Math.PI))
+
+const printer = new THREE.Mesh(new THREE.BoxGeometry(.62, .42, .5), mat.dark)
+printer.position.set(2.9, .96, 1.6)
+printer.castShadow = true
+root.add(printer)
+
+/* ---------------------------- 工位点选（高亮 + 提示） ---------------------------- */
+const raycaster = new THREE.Raycaster()
+const pointer = new THREE.Vector2()
+const hitBoxes = []
+seatPositions.forEach((s, i) => {
+  const box = new THREE.Mesh(
+    new THREE.BoxGeometry(1.7, 1.4, .9),
+    new THREE.MeshBasicMaterial({ visible: false })
+  )
+  box.position.set(s.x, .7, s.z)
+  box.userData = { id: i + 1 }
+  root.add(box)
+  hitBoxes.push(box)
+})
+
+const marker = new THREE.Mesh(
+  new THREE.RingGeometry(.42, .5, 24),
+  new THREE.MeshBasicMaterial({ color: 0x4c9aff, side: THREE.DoubleSide, transparent: true, opacity: .9 })
+)
+marker.rotation.x = -Math.PI / 2
+marker.visible = false
+root.add(marker)
+
+const label = document.createElement('div')
+label.style.cssText = `position:fixed;z-index:9;pointer-events:none;padding:4px 9px;border-radius:6px;
+  background:rgba(27,79,140,.92);color:#fff;font:12px "Microsoft YaHei",sans-serif;display:none;white-space:nowrap`
+document.body.appendChild(label)
+
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  pointer.x = (e.clientX / innerWidth) * 2 - 1
+  pointer.y = -(e.clientY / innerHeight) * 2 + 1
+  raycaster.setFromCamera(pointer, camera)
+  const hit = raycaster.intersectObjects(hitBoxes, false)[0]
+  if (hit) {
+    const id = hit.object.userData.id
+    marker.position.set(hit.object.position.x, .03, hit.object.position.z)
+    marker.visible = true
+    label.textContent = `工位 ${String(id).padStart(2, '0')}`
+    label.style.display = 'block'
+    label.style.left = (e.clientX + 12) + 'px'
+    label.style.top = (e.clientY - 10) + 'px'
+    setTimeout(() => { label.style.display = 'none' }, 2200)
+  } else {
+    marker.visible = false
+  }
+})
+
+/* ---------------------------- 机位 ---------------------------- */
+const VIEWS = [
+  { name: '总览',   pos: [17, 12, 15],   target: [1, 0.8, 0] },
+  { name: '前台',   pos: [-2.2, 1.75, 3.4], target: [-6.8, 1.35, -1.2] },
+  { name: '走廊',   pos: [-3.2, 1.7, 4.6],  target: [6.5, 1.3, -1.6] },
+  { name: '办公区', pos: [0.6, 2.15, 5.0],  target: [5.2, 0.9, -0.4] },
+  { name: '俯瞰',   pos: [1.5, 17, 8],      target: [1, 0, 0] }
+]
+const viewsEl = document.getElementById('views')
+VIEWS.forEach((v, i) => {
+  const b = document.createElement('button')
+  b.textContent = v.name
+  b.onclick = () => {
+    camera.position.set(...v.pos)
+    controls.target.set(...v.target)
+    controls.update()
+    ;[...viewsEl.children].forEach(c => c.classList.remove('on'))
+    b.classList.add('on')
+  }
+  if (i === 0) b.classList.add('on')
+  viewsEl.appendChild(b)
+})
+camera.position.set(...VIEWS[1].pos)
+controls.target.set(...VIEWS[0].target)
+controls.update()
+
+/* ---------------------------- 渲染循环 ---------------------------- */
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight
+  camera.updateProjectionMatrix()
+  renderer.setSize(innerWidth, innerHeight)
+})
+
+function loop() {
+  requestAnimationFrame(loop)
+  controls.update()
+  renderer.render(scene, camera)
+}
+loop()
+document.getElementById('loading').remove()
+</script>
+</body>
+</html>

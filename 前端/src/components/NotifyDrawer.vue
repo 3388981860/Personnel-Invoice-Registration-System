@@ -71,6 +71,12 @@ async function open(n) {
     state.unread = Math.max(0, state.unread - 1)
     emit('read', state.unread)
   }
+  // 待办提醒：跳到待办页
+  if (n.kind === 'todo') {
+    emit('update:modelValue', false)
+    router.push({ name: 'todos' })
+    return
+  }
   // 公告没有单据号，跳到「公告」页看全文
   if (n.kind === 'notice' || n.announcement_id) {
     emit('update:modelValue', false)

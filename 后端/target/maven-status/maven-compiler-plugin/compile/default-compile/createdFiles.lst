@@ -8,6 +8,7 @@ com\xinyu\invoice\auth\SessionService.class
 com\xinyu\invoice\service\AttendanceMonthService.class
 com\xinyu\invoice\web\AttendanceReportController.class
 com\xinyu\invoice\common\GlobalExceptionHandler.class
+com\xinyu\invoice\web\TodoController.class
 com\xinyu\invoice\web\FileController.class
 com\xinyu\invoice\web\AttendanceController.class
 com\xinyu\invoice\service\ExcelExportService.class
@@ -39,6 +40,7 @@ com\xinyu\invoice\repo\InvoiceWriteRepo.class
 com\xinyu\invoice\web\BatchController.class
 com\xinyu\invoice\web\DingTalkLoginController.class
 com\xinyu\invoice\service\AuditProxyService.class
+com\xinyu\invoice\service\TodoReminderService.class
 com\xinyu\invoice\common\ApiException.class
 com\xinyu\invoice\service\ExcelExportService$Col.class
 com\xinyu\invoice\web\InvoiceWriteController.class

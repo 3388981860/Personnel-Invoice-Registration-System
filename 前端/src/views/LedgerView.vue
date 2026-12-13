@@ -56,6 +56,9 @@
           查验
         </el-button>
         <el-button type="primary" plain @click="exportExcel">导出</el-button>
+        <el-button :color="groupMode ? '#1B4F8C' : ''" plain @click="toggleGroup">
+          {{ groupMode ? '按报销单归集' : '平铺显示' }}
+        </el-button>
         <span class="text-muted" style="margin-left:auto;font-size:12.5px">
           共 {{ rows.length }} 条　合计 {{ money(stats?.total?.amount) }}　
           其中未报销 {{ money(stats?.unpaid?.amount) }}
@@ -88,19 +91,30 @@
       <el-table
         ref="tableRef"
         v-loading="loading"
-        :data="pageRows"
-        row-key="id"
+        :data="displayRows"
+        :row-key="rowKey"
         border
         size="small"
         style="width:100%"
+        :row-class-name="rowClass"
         @selection-change="onSelect"
-        @row-click="onRowClick"
+        @row-click="onTableRowClick"
         max-height="calc(100vh - 258px)"
       >
-        <el-table-column type="selection" width="52" align="center" reserve-selection />
+        <el-table-column type="selection" width="52" align="center" reserve-selection
+                         :selectable="(row) => !row.__group" />
         <el-table-column label="报销单号" width="176">
           <template #default="{ row }">
-            <el-link v-if="row.batch_id" type="primary" @click.stop="openBatch(row.batch_id)">
+            <template v-if="row.__group">
+              <span class="grp-arrow">{{ expanded[row.__key] ? '▾' : '▸' }}</span>
+              <span class="grp-no mono">{{ row.batch_no }}</span>
+              <el-tag v-if="/^金额/.test(row.batch_no)" size="small" type="info" style="margin-left:4px">
+                历史导入
+              </el-tag>
+              <el-tag v-if="row.batch_review === 'submitted'" size="small" type="warning" style="margin-left:4px">待审</el-tag>
+              <el-tag v-else-if="row.batch_review === 'returned'" size="small" type="danger" style="margin-left:4px">退回</el-tag>
+            </template>
+            <el-link v-else-if="row.batch_id" type="primary" @click.stop="openBatch(row.batch_id)">
               <span class="mono" style="font-size:12.5px">{{ row.batch_no }}</span>
             </el-link>
             <span v-else class="text-muted">—</span>
@@ -109,11 +123,23 @@
           </template>
         </el-table-column>
         <el-table-column prop="invoice_no" label="发票号码" width="174">
-          <template #default="{ row }"><span class="mono">{{ row.invoice_no }}</span></template>
+          <template #default="{ row }">
+            <span v-if="row.__group" class="grp-count">{{ row.__count }} 张发票</span>
+            <span v-else class="mono">{{ row.invoice_no }}</span>
+          </template>
         </el-table-column>
-        <el-table-column prop="invoice_date" label="开票日期" width="104" />
+        <el-table-column prop="invoice_date" label="开票日期" width="104">
+          <template #default="{ row }">
+            <span v-if="row.__group">{{ row.__dates }}</span>
+            <span v-else>{{ row.invoice_date }}</span>
+          </template>
+        </el-table-column>
         <el-table-column label="金额（含税）" width="116" align="right">
-          <template #default="{ row }"><span class="money">{{ money(row.amount) }}</span></template>
+          <template #default="{ row }">
+            <span class="money" :class="{ 'grp-total': row.__group }">
+              {{ row.__group ? money(row.__total) : money(row.amount) }}
+            </span>
+          </template>
         </el-table-column>
         <el-table-column prop="person" label="报销人" width="92" />
         <el-table-column label="收款人" width="128">
@@ -136,8 +162,10 @@
         </el-table-column>
         <el-table-column label="报销状态" width="110" align="center">
           <template #default="{ row }">
-            <el-switch
-              v-if="can('review')"
+            <span v-if="row.__group" class="grp-stat">
+              {{ row.__reported }}/{{ row.__count }}
+            </span>
+            <el-switch v-else-if="can('review')"
               :model-value="Number(row.status) === 1"
               @update:model-value="(v) => setStatus(row, v)"
             />
@@ -148,12 +176,24 @@
         </el-table-column>
         <el-table-column label="查验" width="104">
           <template #default="{ row }">
-            <el-tag size="small" :type="auditType(row.audit_status)">{{ auditText(row.audit_status) }}</el-tag>
+            <span v-if="row.__group" class="grp-stat">
+              {{ row.__audited }}/{{ row.__count }}
+            </span>
+            <el-tag v-else size="small" :type="auditType(row.audit_status)">{{ auditText(row.audit_status) }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column prop="note" label="备注" min-width="80" show-overflow-tooltip />
         <el-table-column label="操作" :width="isReview ? 210 : 100" align="center" fixed="right">
           <template #default="{ row }">
+            <template v-if="row.__group">
+              <el-button link type="primary" size="small" @click.stop="toggleGroupRow(row)">
+                {{ expanded[row.__key] ? '收起' : '展开' }}
+              </el-button>
+              <el-button v-if="isReview && row.batch_id && row.batch_review === 'submitted'"
+                         link type="success" size="small" @click.stop="approveBatch(row.__first)">
+                审核通过
+              </el-button>
+            </template>
             <template v-if="isReview && row.batch_id && row.batch_review === 'submitted' && firstOfBatch(row)">
               <el-button link type="success" size="small" @click.stop="approveBatch(row)">
                 审核通过
@@ -162,8 +202,8 @@
                 退回修改
               </el-button>
             </template>
-            <el-button link type="primary" size="small" @click.stop="openInvoice(row.id)">详情</el-button>
-            <el-button v-if="canDeleteRow(row)" link type="danger" size="small" @click.stop="removeRow(row)">删除</el-button>
+            <el-button v-if="!row.__group" link type="primary" size="small" @click.stop="openInvoice(row.id)">详情</el-button>
+            <el-button v-if="!row.__group && canDeleteRow(row)" link type="danger" size="small" @click.stop="removeRow(row)">删除</el-button>
             <el-tooltip v-else-if="!canEditRow(row)" :content="lockReason(row)" placement="top">
               <el-icon class="lock-ico"><Lock /></el-icon>
             </el-tooltip>
@@ -171,7 +211,7 @@
         </el-table-column>
       </el-table>
 
-      <div class="pager">
+      <div v-if="!groupMode" class="pager">
         <span class="text-muted" style="font-size:13px">第 {{ page }} / {{ pageCount }} 页</span>
         <div style="flex:1" />
         <el-select v-model="pageSize" style="width:96px" @change="page = 1">
@@ -271,6 +311,93 @@ const isPendingView = computed(() => route.name === 'pending')
 watch(() => [filters.q, filters.person, filters.month, filters.status,
              filters.audit, filters.batch, filters.review],
       () => clearSelection())
+
+/* ---------------- 按报销单归集 ---------------- */
+const groupMode = ref(localStorage.getItem('ledger-grouped') !== '0')
+const expanded = reactive({})
+
+function toggleGroup() {
+  groupMode.value = !groupMode.value
+  localStorage.setItem('ledger-grouped', groupMode.value ? '1' : '0')
+}
+
+/** 把发票按报销单分组，组的顺序按最新开票日期 */
+const groups = computed(() => {
+  const map = new Map()
+  for (const r of rows.value) {
+    const key = r.batch_id ? 'b:' + r.batch_id : 'x:' + r.id
+    if (!map.has(key)) {
+      map.set(key, {
+        __key: key,
+        __group: true,
+        batch_id: r.batch_id,
+        batch_no: r.batch_no || '未归集',
+        batch_review: r.batch_review,
+        person: r.person,
+        invoices: [],
+        __maxDate: ''
+      })
+    }
+    const g = map.get(key)
+    g.invoices.push(r)
+    if (r.invoice_date && r.invoice_date > g.__maxDate) g.__maxDate = r.invoice_date
+  }
+  const list = [...map.values()]
+  for (const g of list) {
+    g.__count = g.invoices.length
+    g.__total = g.invoices.reduce((s, x) => s + Number(x.amount || 0), 0)
+    g.__first = g.invoices[0]
+    const dates = g.invoices.map(x => x.invoice_date).filter(Boolean).sort()
+    g.__dates = dates.length
+      ? (dates[0] === dates[dates.length - 1] ? dates[0].slice(5) : dates[0].slice(5) + '~' + dates[dates.length - 1].slice(5))
+      : '—'
+    g.__reported = g.invoices.filter(x => Number(x.status) === 1).length
+    g.__audited = g.invoices.filter(x => x.audit_status && x.audit_status !== 'none'
+      && x.audit_status !== 'pending').length
+  }
+  list.sort((a, b) => (b.__maxDate || '').localeCompare(a.__maxDate || ''))
+  return list
+})
+
+/** 表格实际显示的行：分组模式 = 组头 + （展开时的）明细 */
+const displayRows = computed(() => {
+  if (!groupMode.value) return pageRows.value
+  const out = []
+  for (const g of groups.value) {
+    out.push(g)
+    if (expanded[g.__key]) {
+      out.push(...g.invoices)
+    }
+  }
+  return out
+})
+
+function rowKey(row) {
+  return row.__group ? row.__key : 'i' + row.id
+}
+
+function rowClass({ row }) {
+  return row.__group ? 'grp-row' : ''
+}
+
+function toggleGroupRow(row) {
+  expanded[row.__key] = !expanded[row.__key]
+  // 展开某组时按需滚动到组头，避免明细在屏幕外
+  if (expanded[row.__key]) {
+    setTimeout(() => {
+      const el = document.querySelector(`.grp-row.cur`)
+      if (el) el.scrollIntoView({ block: 'nearest' })
+    }, 30)
+  }
+}
+
+function onTableRowClick(row) {
+  if (row.__group) {
+    toggleGroupRow(row)
+  } else {
+    onRowClick(row)
+  }
+}
 
 const pageCount = computed(() => Math.max(1, Math.ceil(rows.value.length / pageSize.value)))
 const pageRows = computed(() => {
@@ -673,4 +800,18 @@ onMounted(reload)
   font-size: 12px; color: #6B7280; line-height: 1.7;
 }
 :deep(.el-table__row) { cursor: pointer; }
+/* 归集行 */
+:deep(.grp-row) {
+  background: var(--selbar-bg, #EEF4FF);
+  font-weight: 600;
+}
+:deep(.grp-row:hover > td) { background: var(--hover-bg, #E8F0FB) !important; }
+.grp-arrow {
+  display: inline-block; width: 14px; color: var(--brand-primary);
+  font-size: 12px; transition: transform .15s;
+}
+.grp-no { color: var(--brand-primary); }
+.grp-count { font-size: 12.5px; color: var(--brand-text-3); font-weight: 400; }
+.grp-total { font-weight: 700; color: var(--brand-primary); }
+.grp-stat { font-size: 12.5px; color: var(--brand-text-3); font-weight: 500; }
 </style>

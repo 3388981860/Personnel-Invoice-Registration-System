@@ -280,6 +280,69 @@ public class SchemaMigrator implements ApplicationRunner {
             log.warn("收款银行字典初始化跳过：{}", e.getMessage());
         }
 
+        // 待办：文件夹 / 事项 / 依赖 / 标签
+        jdbc.execute("CREATE TABLE IF NOT EXISTS todo_folders ("
+                + "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                + "name TEXT NOT NULL,"
+                + "parent_id INTEGER,"
+                + "owner_id INTEGER,"
+                + "sort_no INTEGER DEFAULT 0,"
+                + "created_at TEXT)");
+        jdbc.execute("CREATE TABLE IF NOT EXISTS todo_tasks ("
+                + "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                + "folder_id INTEGER,"
+                + "title TEXT NOT NULL,"
+                + "note TEXT,"
+                + "start_date TEXT,"          // 哪天可以开始
+                + "due_date TEXT,"            // 截止日期
+                + "assignee_id INTEGER,"      // 指派给谁
+                + "owner_id INTEGER,"         // 谁建的
+                + "done_at TEXT,"             // 完成时间，空=未完成
+                + "dropped INTEGER DEFAULT 0,"// 放弃
+                + "sort_no INTEGER DEFAULT 0,"
+                + "created_at TEXT,"
+                + "updated_at TEXT)");
+        jdbc.execute("CREATE TABLE IF NOT EXISTS todo_deps ("
+                + "task_id INTEGER NOT NULL,"
+                + "depends_on_id INTEGER NOT NULL,"
+                + "PRIMARY KEY (task_id, depends_on_id))");
+        jdbc.execute("CREATE TABLE IF NOT EXISTS todo_tags ("
+                + "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                + "name TEXT NOT NULL,"
+                + "color TEXT,"
+                + "owner_id INTEGER)");
+        jdbc.execute("CREATE TABLE IF NOT EXISTS todo_task_tags ("
+                + "task_id INTEGER NOT NULL,"
+                + "tag_id INTEGER NOT NULL,"
+                + "PRIMARY KEY (task_id, tag_id))");
+        // 重复规则：none / daily / workday / weekly / monthly
+        try {
+            jdbc.queryForList("SELECT repeat_kind FROM todo_tasks LIMIT 1");
+        } catch (Exception e) {
+            for (String col : new String[]{
+                    "repeat_kind TEXT", "repeat_every INTEGER DEFAULT 1",
+                    "repeat_weekdays TEXT", "repeat_month_day INTEGER",
+                    "repeat_until TEXT", "series_id INTEGER"}) {
+                jdbc.execute("ALTER TABLE todo_tasks ADD COLUMN " + col);
+            }
+            log.info("todo_tasks 已补重复规则字段");
+        }
+
+        jdbc.execute("CREATE TABLE IF NOT EXISTS todo_attachments ("
+                + "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                + "task_id INTEGER NOT NULL,"
+                + "name TEXT,"
+                + "rel_path TEXT,"
+                + "size INTEGER,"
+                + "mime TEXT,"
+                + "uploader_id INTEGER,"
+                + "created_at TEXT)");
+        jdbc.execute("CREATE INDEX IF NOT EXISTS idx_todo_att_task ON todo_attachments(task_id)");
+
+        jdbc.execute("CREATE INDEX IF NOT EXISTS idx_todo_task_assignee ON todo_tasks(assignee_id)");
+        jdbc.execute("CREATE INDEX IF NOT EXISTS idx_todo_task_done ON todo_tasks(done_at)");
+        jdbc.execute("CREATE INDEX IF NOT EXISTS idx_todo_deps_on ON todo_deps(depends_on_id)");
+
         // 客户档案：单位全称、税号、开户行、账号（开票申请要用）
         jdbc.execute("CREATE TABLE IF NOT EXISTS customers ("
                 + "id INTEGER PRIMARY KEY AUTOINCREMENT,"
