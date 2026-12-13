@@ -50,7 +50,7 @@ public class TodoController extends BaseController {
                                     @RequestParam(required = false) String folder_id,
                                     @RequestParam(required = false) String q,
                                     HttpServletRequest req) {
-        Map<String, Object> u = requireUser(req);
+        Map<String, Object> u = requirePerm(req, "todo");
         long uid = uid(u);
 
         // 待办是私人的：只看自己建的
@@ -182,7 +182,7 @@ public class TodoController extends BaseController {
     // ---------------------------------------------------------------- 保存
     @PostMapping("/api/todo/save")
     public Map<String, Object> save(@RequestBody Map<String, Object> b, HttpServletRequest req) {
-        Map<String, Object> u = requireUser(req);
+        Map<String, Object> u = requirePerm(req, "todo");
         long uid = uid(u);
         String title = str(b.get("title"));
         if (title.isEmpty()) {
@@ -222,7 +222,7 @@ public class TodoController extends BaseController {
     /** 勾选完成 / 取消完成 / 放弃 */
     @PostMapping("/api/todo/toggle")
     public Map<String, Object> toggle(@RequestBody Map<String, Object> b, HttpServletRequest req) {
-        requireUser(req);
+        requirePerm(req, "todo");
         long id = Long.parseLong(String.valueOf(b.get("id")));
         String action = str(b.get("action"));
         String now = LocalDateTime.now().format(TS);
@@ -263,7 +263,7 @@ public class TodoController extends BaseController {
 
     @PostMapping("/api/todo/delete")
     public Map<String, Object> delete(@RequestBody Map<String, Object> b, HttpServletRequest req) {
-        Map<String, Object> u = requireUser(req);
+        Map<String, Object> u = requirePerm(req, "todo");
         long id = Long.parseLong(String.valueOf(b.get("id")));
         Map<String, Object> row = jdbc.queryForList("SELECT owner_id, assignee_id FROM todo_tasks WHERE id = ?",
                 id).stream().findFirst().orElse(null);
@@ -284,7 +284,7 @@ public class TodoController extends BaseController {
     // ---------------------------------------------------------------- 依赖
     @PostMapping("/api/todo/deps")
     public Map<String, Object> deps(@RequestBody Map<String, Object> b, HttpServletRequest req) {
-        requireUser(req);
+        requirePerm(req, "todo");
         long id = Long.parseLong(String.valueOf(b.get("id")));
         @SuppressWarnings("unchecked")
         List<Object> list = b.get("deps") instanceof List<?> l ? (List<Object>) l : List.of();
@@ -328,7 +328,7 @@ public class TodoController extends BaseController {
     @GetMapping("/api/todo/candidates")
     public Map<String, Object> candidates(@RequestParam(required = false) String id,
                                           HttpServletRequest req) {
-        Map<String, Object> u = requireUser(req);
+        Map<String, Object> u = requirePerm(req, "todo");
         // 前置只能选自己的事
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT t.id, t.title, t.done_at, t.dropped FROM todo_tasks t"
@@ -359,7 +359,7 @@ public class TodoController extends BaseController {
 
     @PostMapping("/api/todo_folder/save")
     public Map<String, Object> saveFolder(@RequestBody Map<String, Object> b, HttpServletRequest req) {
-        Map<String, Object> u = requireUser(req);
+        Map<String, Object> u = requirePerm(req, "todo");
         String name = str(b.get("name"));
         if (name.isEmpty()) {
             throw new ApiException("写个文件夹名");
@@ -379,7 +379,7 @@ public class TodoController extends BaseController {
 
     @PostMapping("/api/todo_folder/delete")
     public Map<String, Object> deleteFolder(@RequestBody Map<String, Object> b, HttpServletRequest req) {
-        requireUser(req);
+        requirePerm(req, "todo");
         long id = Long.parseLong(String.valueOf(b.get("id")));
         jdbc.update("UPDATE todo_tasks SET folder_id = NULL WHERE folder_id = ?", id);
         jdbc.update("DELETE FROM todo_folders WHERE id = ?", id);
@@ -539,7 +539,7 @@ public class TodoController extends BaseController {
     public Map<String, Object> weekly(@RequestParam(required = false) String start,
                                       @RequestParam(required = false) String end,
                                       HttpServletRequest req) {
-        Map<String, Object> u = requireUser(req);
+        Map<String, Object> u = requirePerm(req, "todo");
         long uid = uid(u);
 
         LocalDate today = LocalDate.now();
@@ -744,7 +744,7 @@ public class TodoController extends BaseController {
 
     @GetMapping("/api/todo/attachments")
     public Map<String, Object> attachments(@RequestParam String task_id, HttpServletRequest req) {
-        requireUser(req);
+        requirePerm(req, "todo");
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT a.id, a.name, a.size, a.mime, a.created_at,"
                         + " (SELECT COALESCE(display_name, username) FROM users WHERE id = a.uploader_id) AS uploader"
@@ -756,7 +756,7 @@ public class TodoController extends BaseController {
     public Map<String, Object> attach(@RequestParam("task_id") long taskId,
                                       @RequestParam("file") org.springframework.web.multipart.MultipartFile file,
                                       HttpServletRequest req) throws java.io.IOException {
-        Map<String, Object> u = requireUser(req);
+        Map<String, Object> u = requirePerm(req, "todo");
         String name = file.getOriginalFilename() == null ? "file" : file.getOriginalFilename();
         String safe = name.replaceAll("[\\\\/:*?\"<>|]", "_");
         java.time.LocalDate now = java.time.LocalDate.now();
@@ -777,7 +777,7 @@ public class TodoController extends BaseController {
 
     @GetMapping("/api/todo/file")
     public Object file(@RequestParam String id, HttpServletRequest req) throws java.io.IOException {
-        requireUser(req);
+        requirePerm(req, "todo");
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT name, rel_path, mime FROM todo_attachments WHERE id = ?", Long.parseLong(id));
         if (rows.isEmpty()) {
@@ -800,7 +800,7 @@ public class TodoController extends BaseController {
 
     @PostMapping("/api/todo/attach/delete")
     public Map<String, Object> deleteAttach(@RequestBody Map<String, Object> b, HttpServletRequest req) {
-        requireUser(req);
+        requirePerm(req, "todo");
         long id = Long.parseLong(String.valueOf(b.get("id")));
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT rel_path FROM todo_attachments WHERE id = ?", id);

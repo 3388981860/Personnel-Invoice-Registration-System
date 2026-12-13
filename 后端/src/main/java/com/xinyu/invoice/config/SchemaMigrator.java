@@ -280,6 +280,26 @@ public class SchemaMigrator implements ApplicationRunner {
             log.warn("收款银行字典初始化跳过：{}", e.getMessage());
         }
 
+        // 已有用户补上「待办」权限（新用户默认就有）
+        try {
+            for (java.util.Map<String, Object> u : jdbc.queryForList(
+                    "SELECT id, perms FROM users WHERE perms IS NOT NULL")) {
+                String perms = String.valueOf(u.get("perms"));
+                if (!perms.contains("\"todo\"")) {
+                    String next = perms.trim();
+                    if (next.startsWith("[") && next.endsWith("]")) {
+                        String inner = next.substring(1, next.length() - 1).trim();
+                        next = inner.isEmpty() ? "[\"todo\"]" : "[" + inner + ",\"todo\"]";
+                    } else {
+                        next = "[\"todo\"]";
+                    }
+                    jdbc.update("UPDATE users SET perms = ? WHERE id = ?", next, u.get("id"));
+                }
+            }
+        } catch (Exception e) {
+            log.warn("补待办权限失败：{}", e.getMessage());
+        }
+
         // 待办：文件夹 / 事项 / 依赖 / 标签
         jdbc.execute("CREATE TABLE IF NOT EXISTS todo_folders ("
                 + "id INTEGER PRIMARY KEY AUTOINCREMENT,"

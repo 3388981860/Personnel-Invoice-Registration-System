@@ -4,7 +4,11 @@
     <aside class="sidebar">
       <div class="sb-logo"><span class="logo"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 2.6 21.4 7.4H2.6L12 2.6Z"/><rect x="4.6" y="9.1" width="2.5" height="8.2" rx=".5"/><rect x="10.75" y="9.1" width="2.5" height="8.2" rx=".5"/><rect x="16.9" y="9.1" width="2.5" height="8.2" rx=".5"/><rect x="2.9" y="18.4" width="18.2" height="2.5" rx=".7"/><rect x="9.9" y="20.9" width="4.2" height="1.4" rx=".4"/></svg></span><b>人数行政平台</b></div>
 
-      <nav class="sb-nav">
+      <nav class="sb-nav" :class="{ editing: menuEdit }">
+        <div v-if="menuEdit" class="sb-edit-hint">
+          <span>按住任意菜单拖动排序</span>
+          <span class="sb-reset" @click.stop="resetOrder">恢复默认</span>
+        </div>
         <template v-for="group in visibleGroups" :key="group.name">
           <div class="sb-group">{{ group.name }}</div>
           <div
@@ -14,18 +18,29 @@
             :class="{
               on: route.name === item.name,
               dragging: drag && drag.name === item.name,
-              'drag-over': dragOver.group === group.name && dragOver.idx === idx
+              'drag-over': dragOver.group === group.name && dragOver.idx === idx,
+              editing: menuEdit
             }"
-            draggable="true"
+            :draggable="menuEdit"
             @dragstart="onDragStart($event, group, item)"
             @dragover.prevent="onDragOver($event, group, idx)"
             @dragleave="onDragLeave(group, idx)"
             @drop.prevent="onDrop(group, idx)"
             @dragend="onDragEnd"
-            @click="go(item)"
+            @click="menuEdit ? null : go(item)"
           >
+            <span v-if="menuEdit" class="sb-grip-lead">⠿</span>
             <el-icon><component :is="item.icon" /></el-icon>
             <span>{{ item.title }}</span>
+            <span
+              v-if="!menuEdit"
+              class="sb-grip"
+              title="按住这里拖动排序"
+              draggable="true"
+              @dragstart.stop="onDragStart($event, group, item)"
+              @dragend.stop="onDragEnd"
+              @click.stop
+            >⠿</span>
             <span v-if="item.name === 'pending' && state.pendingReviews" class="badge">
               {{ state.pendingReviews > 99 ? '99+' : state.pendingReviews }}
             </span>
@@ -44,7 +59,12 @@
       </nav>
 
       <div class="sb-foot">
-        <span class="ver">构建 {{ state.build || '—' }}</span>
+        <span class="sb-spacer" />
+        <button class="skin-entry" :class="{ on: menuEdit }" title="整理菜单顺序"
+                @click="menuEdit = !menuEdit">
+          <el-icon><Rank /></el-icon>
+          <span>{{ menuEdit ? '完成' : '整理菜单' }}</span>
+        </button>
         <button class="skin-entry" title="切换主题" @click="themeDlg = true">
           <el-icon><Brush /></el-icon>
           <span>主题</span>
@@ -110,7 +130,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   EditPen, Tickets, Clock, Files, DataAnalysis, User, Document,
   FolderOpened, Coin, Bell, ArrowDown, Setting, SwitchButton, Box, Stamp, Brush
-, List } from '@element-plus/icons-vue'
+, List , Rank } from '@element-plus/icons-vue'
 
 import { api } from '../api'
 import { state, isAdmin, can, refreshBadges, applyStats } from '../store'
@@ -129,7 +149,7 @@ const allGroups = [
     name: '业务',
     items: [
       { name: 'entry', title: '新建报销单', icon: EditPen },
-      { name: 'todos', title: '待办', icon: List },
+      { name: 'todos', title: '待办', icon: List, perm: 'todo' },
       { name: 'ledger', title: '发票登记', icon: Tickets },
       { name: 'pending', title: '待审核', icon: Clock, perm: 'review' },
       { name: 'seal', title: '用印申请', icon: Stamp },
@@ -171,13 +191,24 @@ watch(() => state.me?.id, () => {
   }
 })
 
+/** 整理菜单：进去后整行可拖、点行不跳转 */
+const menuEdit = ref(false)
+
+function resetOrder() {
+  savedOrder.value = {}
+  try {
+    localStorage.removeItem(ORDER_KEY())
+  } catch (e) {
+    /* 忽略 */
+  }
+  ElMessage.success('已恢复默认顺序')
+}
+
 const drag = ref(null)                       // 正在拖的项
 const dragOver = reactive({ group: '', idx: -1 })
-let justDragged = false
 
 function onDragStart(e, group, item) {
   drag.value = { name: item.name, group: group.name }
-  justDragged = false
   try {
     e.dataTransfer.effectAllowed = 'move'
     e.dataTransfer.setData('text/plain', item.name)
@@ -222,7 +253,6 @@ function onDrop(group, idx) {
   } catch (e) {
     /* 存不了就算了，本次会话仍然生效 */
   }
-  justDragged = true
   drag.value = null
 }
 
@@ -230,8 +260,6 @@ function onDragEnd() {
   drag.value = null
   dragOver.idx = -1
   dragOver.group = ''
-  // 拖完紧跟着会触发 click，忽略掉
-  setTimeout(() => { justDragged = false }, 60)
 }
 
 /** 只留下有权限的菜单项；整组都空就不显示这一组；按保存的顺序排 */
@@ -298,7 +326,6 @@ function money(v) {
 }
 
 function go(item) {
-  if (justDragged) return
   if (route.name === item.name) return
   router.push({ name: item.name })
 }

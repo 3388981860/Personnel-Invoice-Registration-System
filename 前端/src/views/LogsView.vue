@@ -87,6 +87,9 @@ const ACTION = {
   submit: '提交单据', submit_batch: '提交单据', resubmit: '重新提交',
   review_approved: '审核通过', review_returned: '审核退回', review_return: '审核退回',
   withdraw: '撤回', delete_batch: '删除单据', batch_paid: '标记已报销',
+  renumber_batch: '报销单重编号',
+  // 待办
+  todo_done: '完成待办', todo_delete: '删除待办',
   // 合同
   save_project: '保存项目', delete_project: '删除项目',
   save_contract: '保存合同', delete_contract: '删除合同',

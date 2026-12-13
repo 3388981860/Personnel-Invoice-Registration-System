@@ -107,10 +107,7 @@
           <template #default="{ row }">
             <template v-if="row.__group">
               <span class="grp-arrow">{{ expanded[row.__key] ? '▾' : '▸' }}</span>
-              <span class="grp-no mono">{{ row.batch_no }}</span>
-              <el-tag v-if="/^金额/.test(row.batch_no)" size="small" type="info" style="margin-left:4px">
-                历史导入
-              </el-tag>
+              <span class="grp-no mono" title="点一行看里面的发票">{{ row.batch_no }}</span>
               <el-tag v-if="row.batch_review === 'submitted'" size="small" type="warning" style="margin-left:4px">待审</el-tag>
               <el-tag v-else-if="row.batch_review === 'returned'" size="small" type="danger" style="margin-left:4px">退回</el-tag>
             </template>
@@ -186,8 +183,8 @@
         <el-table-column label="操作" :width="isReview ? 210 : 100" align="center" fixed="right">
           <template #default="{ row }">
             <template v-if="row.__group">
-              <el-button link type="primary" size="small" @click.stop="toggleGroupRow(row)">
-                {{ expanded[row.__key] ? '收起' : '展开' }}
+              <el-button link type="primary" size="small" @click.stop="openBatch(row.batch_id)">
+                详情
               </el-button>
               <el-button v-if="isReview && row.batch_id && row.batch_review === 'submitted'"
                          link type="success" size="small" @click.stop="approveBatch(row.__first)">

@@ -32,10 +32,11 @@ public final class Perm {
         ALL.put("assets", "固定资产（查看、登记、导出）");
         ALL.put("attendance", "考勤看板");
         ALL.put("dict", "数据字典维护（报销部门 / 报销项目）");
+        ALL.put("todo", "待办（自己的事项清单、依赖、提醒、周报）");
     }
 
     /** 普通用户的默认权限：保持现在能看到的东西 */
-    public static final List<String> DEFAULT = List.of("contracts");
+    public static final List<String> DEFAULT = List.of("contracts", "todo");
 
     private Perm() {
     }
