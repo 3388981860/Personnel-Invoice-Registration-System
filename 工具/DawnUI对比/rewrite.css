@@ -1,0 +1,100 @@
+/* ------------------------------------------------------------------
+   按人数行政平台主题重写的三个微交互
+   参考 DawnUI 的交互思路（乐观开关 / 防误触开关 / 进度条），代码自己写，
+   颜色全部走平台自己的 CSS 变量。
+   ------------------------------------------------------------------ */
+
+.rs-row {
+  display: flex; align-items: center; gap: 14px;
+  flex-wrap: wrap; font-size: 13px; color: #374151;
+}
+
+/* ---------------- 乐观开关 ---------------- */
+.rs-osw { display: inline-flex; align-items: center; gap: 10px; position: relative; }
+.rs-osw-sw {
+  position: relative; width: 42px; height: 22px; padding: 0;
+  border: 0; border-radius: 11px; background: #d7dbe2;
+  cursor: pointer; transition: background .18s;
+  flex: none;
+}
+.rs-osw-sw i {
+  position: absolute; left: 2px; top: 2px; width: 18px; height: 18px;
+  border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .22);
+  transition: left .2s cubic-bezier(.3, .8, .3, 1);
+}
+.rs-osw[data-on="true"] .rs-osw-sw { background: var(--brand-primary, #1B4F8C); }
+.rs-osw[data-on="true"] .rs-osw-sw i { left: 22px; }
+.rs-osw[data-pending="true"] .rs-osw-sw { opacity: .75; }
+.rs-osw[data-failed="true"] .rs-osw-sw {
+  background: #C62828;
+  animation: rs-shake .34s;
+}
+@keyframes rs-shake {
+  20%, 60% { transform: translateX(-2px); }
+  40%, 80% { transform: translateX(2px); }
+}
+/* 保存中的小圈，只在超过 300ms 才出现 */
+.rs-osw-spin {
+  position: absolute; right: -20px; top: 4px;
+  width: 12px; height: 12px; border-radius: 50%;
+  border: 1.6px solid #cfd6df; border-top-color: var(--brand-primary, #1B4F8C);
+  opacity: 0; transition: opacity .15s;
+  animation: rs-spin .8s linear infinite;
+}
+.rs-osw[data-pending="true"] .rs-osw-spin { opacity: 1; }
+@keyframes rs-spin { to { transform: rotate(360deg); } }
+
+.rs-osw-msg {
+  font-size: 12px; color: #6b7280; min-width: 96px;
+}
+.rs-osw[data-failed="true"] .rs-osw-msg { color: #C62828; }
+.rs-osw-msg u {
+  color: var(--brand-primary, #1B4F8C); cursor: pointer;
+  text-underline-offset: 2px; margin-left: 4px;
+}
+
+/* ---------------- 防误触开关 ---------------- */
+.rs-gsw {
+  position: relative; width: 58px; height: 26px; border-radius: 13px;
+  background: #e8ebf0; border: 1px solid #d7dbe2;
+  display: inline-flex; align-items: center;
+  user-select: none; cursor: pointer;
+  transition: background .2s, border-color .2s;
+  flex: none;
+}
+.rs-gsw i {
+  position: absolute; left: 2px; top: 2px; width: 20px; height: 20px;
+  border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .25);
+  cursor: grab; touch-action: none;
+  transition: left .18s cubic-bezier(.3, .8, .3, 1);
+}
+.rs-gsw i:active { cursor: grabbing; }
+.rs-gsw.dragging i { transition: none; }
+.rs-gsw[data-on="true"] { background: var(--brand-primary, #1B4F8C); border-color: var(--brand-primary, #1B4F8C); }
+.rs-gsw[data-on="true"] i { left: 34px; }
+.rs-gsw-hint {
+  position: absolute; left: 0; right: 0; bottom: -19px;
+  font-size: 11px; color: #9ca3af; text-align: center; white-space: nowrap;
+}
+.rs-gsw[data-on="true"] .rs-gsw-hint { color: var(--brand-primary, #1B4F8C); }
+
+/* ---------------- 进度条 ---------------- */
+.rs-prog { width: 100%; max-width: 340px; }
+.rs-prog-bar {
+  height: 8px; border-radius: 4px; background: #e9edf3; overflow: hidden;
+}
+.rs-prog-bar i {
+  display: block; height: 100%; width: 0;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--brand-primary, #1B4F8C), #4C8FD6);
+  transition: width .35s cubic-bezier(.3, .8, .3, 1);
+}
+.rs-prog-meta {
+  display: flex; justify-content: space-between;
+  font-size: 12px; color: #6b7280; margin-top: 7px;
+}
+.rs-prog-meta b { color: #1f2937; font-variant-numeric: tabular-nums; }
+.rs-prog.done .rs-prog-bar i { background: #2E7D32; }
+.rs-prog.done .rs-prog-meta b { color: #2E7D32; }

@@ -6,6 +6,7 @@
 <link rel="stylesheet" href="vendor/element-plus.css" />
 <link rel="stylesheet" href="lib/set-08.css" />
 <link rel="stylesheet" href="lib/set-07/kit.css" />
+<link rel="stylesheet" href="rewrite.css" />
 <style>
   * { box-sizing: border-box; }
   body {
@@ -163,6 +164,85 @@
   </div>
 </div>
 
+
+<!-- ============ 重写版 ============ -->
+<div class="sec">
+  <div class="sec-hd"><b>四、按我们主题重写的版本</b><span>同样的交互，颜色/尺寸/文案贴合平台，可直接操作</span></div>
+
+  <div class="pair">
+    <div class="side old">
+      <div class="side-hd"><span class="tag">现在</span> 点击即变，无保存反馈</div>
+      <div class="stage-area" id="ep-switch3"></div>
+      <div class="note">点完不知道存没存上。</div>
+    </div>
+    <div class="side new">
+      <div class="side-hd"><span class="tag blue">重写</span> 乐观开关（可切换网络状况）</div>
+      <div class="stage-area">
+        <div class="rs-row">
+          <div class="rs-osw" data-on="false">
+            <span class="rs-osw-sw" role="switch" tabindex="0" aria-checked="false">
+              <i></i><span class="rs-osw-spin"></span>
+            </span>
+            <span class="rs-osw-msg">未报销</span>
+          </div>
+          <select id="osw-mode" style="font-size:12px;padding:3px 6px;border-radius:4px;border:1px solid #d7dbe2">
+            <option value="fast">网络正常</option>
+            <option value="slow">网络缓慢</option>
+            <option value="fail">保存失败</option>
+          </select>
+        </div>
+      </div>
+      <div class="note">点一下立刻翻转；&gt;300ms 才显示转圈；失败红一下、抖一下、给「重试」。</div>
+    </div>
+  </div>
+
+  <div class="pair">
+    <div class="side old">
+      <div class="side-hd"><span class="tag">现在</span> 整单标记已报销，误触不可逆</div>
+      <div class="stage-area" id="ep-switch4"></div>
+      <div class="note">手滑一下就把整单标成已报销了。</div>
+    </div>
+    <div class="side new">
+      <div class="side-hd"><span class="tag blue">重写</span> 防误触开关（按住往右拖）</div>
+      <div class="stage-area" style="padding-bottom:26px">
+        <div class="rs-row">
+          <div class="rs-gsw" data-on="false">
+            <i></i>
+            <span class="rs-gsw-hint">按住往右拖</span>
+          </div>
+        </div>
+      </div>
+      <div class="note">拖过 65% 才生效，中途松手会弹回；往回拖同样要拖过 65% 才关。</div>
+    </div>
+  </div>
+
+  <div class="pair">
+    <div class="side old">
+      <div class="side-hd"><span class="tag">现在</span> 批量查验只有转圈</div>
+      <div class="stage-area" id="ep-loading3"></div>
+      <div class="note">42 张发票不知道到第几张。</div>
+    </div>
+    <div class="side new">
+      <div class="side-hd"><span class="tag blue">重写</span> 带文案的进度条</div>
+      <div class="stage-area">
+        <div style="width:100%">
+          <div class="rs-prog">
+            <div class="rs-prog-bar"><i></i></div>
+            <div class="rs-prog-meta">
+              <span class="rs-prog-text">查验中　第 0 / 42 张</span>
+              <b class="rs-prog-pct">0%</b>
+            </div>
+          </div>
+          <div style="margin-top:10px">
+            <el-button size="small" id="prog-start">开始查验</el-button>
+          </div>
+        </div>
+      </div>
+      <div class="note">进度条 + 第几张/共几张；跑完变绿，直接能看出“完成了”。</div>
+    </div>
+  </div>
+</div>
+
 <div class="foot">
   左：Element Plus（平台同版本 UMD 构建）　右：DawnUI，来自
   <a href="https://github.com/csuyincs-creator/dawnui" target="_blank">csuyincs-creator/dawnui</a>（PolyForm Noncommercial 1.0.0，仅评估用）
@@ -172,6 +252,7 @@
 <script src="vendor/element-plus.js"></script>
 
 <!-- DawnUI 运行时：core 必须先于各 set -->
+<script src="rewrite.js"></script>
 <script src="lib/core.js"></script>
 <script src="lib/set-08.js"></script>
 <script src="lib/set-07/kit.js"></script>
@@ -204,6 +285,16 @@ mountEP('#ep-switch2', () => h('div', { style: 'display:flex;gap:14px;align-item
   h(ElSwitch, { modelValue: sw2.value, 'onUpdate:modelValue': x => { sw2.value = x } })
 ]))
 
+const sw4 = ref(true)
+mountEP('#ep-switch3', () => h('div', { style: 'display:flex;gap:12px;align-items:center' }, [
+  h('span', { style: 'font-size:12.5px;color:#6b7280' }, '已报销'),
+  h(ElSwitch, { modelValue: true })
+]))
+mountEP('#ep-switch4', () => h('div', { style: 'display:flex;gap:12px;align-items:center' }, [
+  h('span', { style: 'font-size:12.5px;color:#6b7280' }, '整单已报销'),
+  h(ElSwitch, { modelValue: sw4.value, 'onUpdate:modelValue': x => { sw4.value = x } })
+]))
+
 mountEP('#ep-button', () => h('div', { style: 'display:flex;gap:10px' }, [
   h(ElButton, { type: 'success' }, () => '审核通过'),
   h(ElButton, { type: 'warning', plain: true }, () => '退回修改')
@@ -217,6 +308,9 @@ mountEP('#ep-button2', () => h(ElButton, {
 
 // Element Plus 的 loading 视觉（就是它的 CSS 圆环）
 document.querySelector('#ep-loading').innerHTML =
+  '<div class="el-loading-spinner" style="position:static"><svg class="circular" viewBox="0 0 50 50">' +
+  '<circle class="path" cx="25" cy="25" r="20" fill="none"/></svg></div>'
+document.querySelector('#ep-loading3').innerHTML =
   '<div class="el-loading-spinner" style="position:static"><svg class="circular" viewBox="0 0 50 50">' +
   '<circle class="path" cx="25" cy="25" r="20" fill="none"/></svg></div>'
 document.querySelector('#ep-loading2').innerHTML =
@@ -252,6 +346,19 @@ function buildDawn(setId, enName, host) {
   const host = document.querySelector(sel)
   if (host) buildDawn(setId, name, host)
 })
+
+/* ---------------- 重写版初始化 ---------------- */
+const osw = RS.optimisticSwitch(document.querySelector('.rs-osw'), { latency: 500 })
+RS.guardedSwitch(document.querySelector('.rs-gsw'))
+const prog = RS.progressBar(document.querySelector('.rs-prog'))
+
+document.getElementById('osw-mode').addEventListener('change', function (e) {
+  const v = e.target.value
+  osw.setLatency(v === 'slow' ? 1600 : 500)
+  osw.setFail(v === 'fail')
+  if (v === 'fail') document.querySelector('.rs-osw-msg').textContent = '再点一下试试'
+})
+document.getElementById('prog-start').addEventListener('click', function () { prog.start(80) })
 
 console.log('DawnUI 合集:', UIM.sets.map(s => s.id + ':' + s.items.length + '个').join(', '))
 </script>
