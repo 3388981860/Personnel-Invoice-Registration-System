@@ -143,119 +143,173 @@
     </el-dialog>
 
     <!-- 新建 / 编辑 -->
-    <el-dialog v-model="dlg" :title="form.id ? '编辑待办' : '新建待办'" width="560px">
-      <el-form label-position="top">
-        <el-form-item label="做什么" required>
-          <el-input v-model="form.title" type="textarea" :rows="2" placeholder="比如：整理本月报销单" />
-        </el-form-item>
-        <div class="form-row">
-          <el-form-item label="哪天可以开始">
-            <el-date-picker v-model="form.start_date" type="date" value-format="YYYY-MM-DD"
-                            placeholder="不填=马上能开始" style="width:100%" />
-          </el-form-item>
-          <el-form-item label="截止日期">
-            <el-date-picker v-model="form.due_date" type="date" value-format="YYYY-MM-DD"
-                            placeholder="可以留空" style="width:100%" />
-          </el-form-item>
-          <el-form-item label="放进文件夹">
-            <el-select v-model="form.folder_id" clearable placeholder="不选也行" style="width:100%">
+    <el-drawer
+      v-model="dlg"
+      :show-close="false"
+      direction="rtl"
+      size="540px"
+      class="todo-drawer"
+    >
+      <div class="td">
+        <!-- 顶部：标题 + 状态 -->
+        <div class="td-head">
+          <div class="td-title-wrap">
+            <el-input
+              v-model="form.title"
+              type="textarea"
+              :autosize="{ minRows: 1, maxRows: 4 }"
+              placeholder="要做的事…"
+              class="td-title"
+            />
+            <div class="td-status">
+              <span v-if="formStatus" class="pill" :class="formStatus">
+                {{ statusName(formStatus) }}
+              </span>
+              <span v-if="form.deps.length" class="pill waiting">等待 {{ form.deps.length }} 项</span>
+            </div>
+          </div>
+          <el-button link class="td-close" @click="dlg = false">
+            <el-icon><Close /></el-icon>
+          </el-button>
+        </div>
+
+        <!-- 属性行 -->
+        <div class="td-props">
+          <div class="td-prop" @click="focusFolder">
+            <el-icon class="td-prop-ico"><Folder /></el-icon>
+            <span class="td-prop-label">文件夹</span>
+            <el-select v-model="form.folder_id" clearable placeholder="根目录" class="td-prop-val">
               <el-option v-for="f in folders" :key="f.id" :label="f.name" :value="f.id" />
             </el-select>
-          </el-form-item>
-        </div>
-        <el-form-item label="重复">
-          <div class="repeat-row">
-            <el-select v-model="form.repeat_kind" style="width:140px">
+          </div>
+
+          <div class="td-prop">
+            <el-icon class="td-prop-ico"><Calendar /></el-icon>
+            <span class="td-prop-label">开始</span>
+            <el-date-picker v-model="form.start_date" type="date" value-format="YYYY-MM-DD"
+                            placeholder="未设置" class="td-prop-val" :clearable="true" />
+          </div>
+
+          <div class="td-prop">
+            <el-icon class="td-prop-ico"><Clock /></el-icon>
+            <span class="td-prop-label">截止</span>
+            <el-date-picker v-model="form.due_date" type="date" value-format="YYYY-MM-DD"
+                            placeholder="未设置" class="td-prop-val" :clearable="true" />
+          </div>
+
+          <div class="td-prop">
+            <el-icon class="td-prop-ico"><Refresh /></el-icon>
+            <span class="td-prop-label">重复</span>
+            <el-select v-model="form.repeat_kind" class="td-prop-val">
               <el-option value="none" label="不重复" />
               <el-option value="daily" label="每天" />
               <el-option value="workday" label="每个工作日" />
               <el-option value="weekly" label="每周" />
               <el-option value="monthly" label="每月" />
             </el-select>
-
-            <template v-if="form.repeat_kind === 'daily' || form.repeat_kind === 'weekly' || form.repeat_kind === 'monthly'">
-              <span class="hint">每隔</span>
-              <el-input-number v-model="form.repeat_every" :min="1" :max="90" controls-position="right"
-                               style="width:90px" />
-              <span class="hint">{{ form.repeat_kind === 'daily' ? '天' : form.repeat_kind === 'weekly' ? '周' : '月' }}</span>
-            </template>
-
-            <template v-if="form.repeat_kind === 'weekly'">
-              <el-select v-model="form.repeat_weekdays" multiple collapse-tags
-                         placeholder="周几" style="width:200px">
-                <el-option v-for="d in WEEKDAYS" :key="d.v" :label="d.n" :value="d.v" />
-              </el-select>
-            </template>
-
-            <template v-if="form.repeat_kind === 'monthly'">
-              <span class="hint">每月</span>
-              <el-input-number v-model="form.repeat_month_day" :min="1" :max="31" controls-position="right"
-                               style="width:90px" />
-              <span class="hint">号（超出当月天数按月底）</span>
-            </template>
-
-            <template v-if="form.repeat_kind !== 'none'">
-              <span class="hint">截止到</span>
-              <el-date-picker v-model="form.repeat_until" type="date" value-format="YYYY-MM-DD"
-                              placeholder="不填=一直重复" style="width:150px" />
-            </template>
           </div>
-        </el-form-item>
-        <el-form-item label="备注">
-          <el-input v-model="form.note" type="textarea" :rows="2" placeholder="细节、链接、要带的东西" />
-        </el-form-item>
-        <el-form-item v-if="form.id" label="附件">
-          <div class="attach-box">
-            <div v-if="!attachments.length" class="attach-empty">还没有附件</div>
-            <div v-for="f in attachments" :key="f.id" class="attach-item">
+
+          <div v-if="form.repeat_kind !== 'none'" class="td-prop td-prop-sub">
+            <span class="td-prop-ico" />
+            <div class="td-inline">
+              <template v-if="form.repeat_kind === 'daily' || form.repeat_kind === 'weekly' || form.repeat_kind === 'monthly'">
+                <span class="hint">每隔</span>
+                <el-input-number v-model="form.repeat_every" :min="1" :max="90"
+                                 controls-position="right" style="width:88px" />
+                <span class="hint">{{ form.repeat_kind === 'daily' ? '天' : form.repeat_kind === 'weekly' ? '周' : '月' }}</span>
+              </template>
+              <template v-if="form.repeat_kind === 'weekly'">
+                <el-select v-model="form.repeat_weekdays" multiple collapse-tags
+                           placeholder="周几" style="width:158px">
+                  <el-option v-for="d in WEEKDAYS" :key="d.v" :label="d.n" :value="d.v" />
+                </el-select>
+              </template>
+              <template v-if="form.repeat_kind === 'monthly'">
+                <span class="hint">每月</span>
+                <el-input-number v-model="form.repeat_month_day" :min="1" :max="31"
+                                 controls-position="right" style="width:88px" />
+                <span class="hint">号</span>
+              </template>
+              <span class="hint">到</span>
+              <el-date-picker v-model="form.repeat_until" type="date" value-format="YYYY-MM-DD"
+                              placeholder="一直" style="width:130px" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 描述 -->
+        <div class="td-sec">
+          <h3>描述</h3>
+          <el-input
+            v-model="form.note"
+            type="textarea"
+            :autosize="{ minRows: 3, maxRows: 12 }"
+            placeholder="细节、链接、要带的东西…"
+            class="td-md"
+          />
+        </div>
+
+        <!-- 附件 -->
+        <div class="td-sec">
+          <h3>附件</h3>
+          <div v-if="!form.id" class="td-muted">先保存，再回来加附件</div>
+          <template v-else>
+            <div v-for="f in attachments" :key="f.id" class="td-file">
               <el-icon><Document /></el-icon>
-              <a :href="'/api/todo/file?id=' + f.id" target="_blank" class="attach-name">
+              <a :href="'/api/todo/file?id=' + f.id" target="_blank" class="td-file-name">
                 {{ f.name }}
               </a>
-              <span class="attach-size">{{ kb(f.size) }}</span>
-              <span class="attach-who">{{ f.uploader }}</span>
-              <el-button link type="danger" size="small" @click="removeAttach(f)">删除</el-button>
+              <span class="td-file-size">{{ kb(f.size) }}</span>
+              <button class="td-file-x" @click="removeAttach(f)">
+                <el-icon><Close /></el-icon>
+              </button>
             </div>
-            <el-upload
-              :show-file-list="false"
-              :http-request="doUpload"
-              :disabled="uploading"
-              multiple
-            >
-              <el-button size="small" :loading="uploading">
-                {{ uploading ? '上传中…' : '+ 上传附件' }}
-              </el-button>
-              <template #tip>
-                <div class="attach-tip">单个不超过 50MB，图片、PDF、Office 文档都行</div>
-              </template>
+            <el-upload :show-file-list="false" :http-request="doUpload" :disabled="uploading" multiple>
+              <div class="td-add">
+                <el-icon><Plus /></el-icon>
+                <span>{{ uploading ? '上传中…' : '添加附件' }}</span>
+              </div>
             </el-upload>
+          </template>
+        </div>
+
+        <!-- 前置 -->
+        <div class="td-sec">
+          <h3>前置</h3>
+          <p class="td-sec-sub">以下事项完成后，才能开始此项</p>
+          <div v-for="(id, i) in form.deps" :key="id" class="td-dep">
+            <span class="dot" />
+            <span class="td-dep-title">{{ depTitle(id) }}</span>
+            <button class="td-file-x" @click="removeDep(i)">
+              <el-icon><Close /></el-icon>
+            </button>
           </div>
-        </el-form-item>
-        <el-form-item label="前置事项（这些做完，这项才能开始）">
           <el-select
-            v-model="form.deps" multiple filterable clearable allow-create
-            default-first-option
-            placeholder="搜一个事项当它前置；打新标题回车就现场建一条"
-            style="width:100%"
+            v-model="form.deps"
+            multiple filterable clearable allow-create default-first-option
+            class="td-dep-pick"
+            placeholder="添加前置（打新标题回车就地新建）"
             @change="onDepsChange"
           >
+            <template #prefix><el-icon><Plus /></el-icon></template>
             <el-option
               v-for="c in candidates" :key="c.id"
               :label="c.title + (c.finished ? '（已完成）' : '')"
               :value="c.id"
             />
           </el-select>
-          <div class="dep-tip">
-            前置做完，这条才能开始。打一个新标题回车，可以现场新建一条当前置。
-          </div>
-        </el-form-item>
-      </el-form>
+        </div>
+      </div>
+
       <template #footer>
-        <el-button v-if="form.id" type="info" plain @click="toggle(form, 'drop'); dlg = false">放弃</el-button>
-        <el-button @click="dlg = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+        <div class="td-foot">
+          <el-button v-if="form.id" text @click="toggle(form, 'drop'); dlg = false">放弃</el-button>
+          <div style="flex:1" />
+          <el-button text @click="dlg = false">取消</el-button>
+          <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+        </div>
       </template>
-    </el-dialog>
+    </el-drawer>
   </div>
 </template>
 
@@ -287,6 +341,7 @@ const quickTitle = ref('')
 const dlg = ref(false)
 const candidates = ref([])
 const attachments = ref([])
+const formStatus = ref('')
 const weeklyDlg = ref(false)
 const weeklyText = ref('')
 const weekRange = ref([])
@@ -351,6 +406,7 @@ function openNew() {
     repeat_kind: 'none', repeat_every: 1, repeat_weekdays: [], repeat_month_day: 1,
     repeat_until: ''
   })
+  formStatus.value = ''
   loadCandidates(null)
   attachments.value = []
   dlg.value = true
@@ -367,6 +423,7 @@ async function openEdit(t) {
     repeat_month_day: t.repeat_month_day || 1,
     repeat_until: t.repeat_until || ''
   })
+  formStatus.value = t.status || ''
   await loadCandidates(t.id)
   await loadAttachments(t.id)
   dlg.value = true
@@ -397,6 +454,31 @@ async function loadCandidates(selfId) {
   } catch (e) {
     candidates.value = []
   }
+}
+
+function statusName(s) {
+  return {
+    ready: '可开始', waiting: '等待中', scheduled: '未开始',
+    done: '已完成', dropped: '已放弃'
+  }[s] || ''
+}
+
+/** 前置事项的标题（用候选表兜底，找不到就显示 #id） */
+function depTitle(id) {
+  const c = candidates.value.find(x => String(x.id) === String(id))
+  if (c) return c.title
+  const dep = tasks.value.find(x => String(x.id) === String(id))
+  return dep ? dep.title : '#' + id
+}
+
+function removeDep(i) {
+  const next = [...form.deps]
+  next.splice(i, 1)
+  form.deps = next
+}
+
+function focusFolder() {
+  /* 点整行时把焦点交给下拉，交给 Element 自己处理即可 */
 }
 
 async function loadAttachments(taskId) {
@@ -666,7 +748,154 @@ onMounted(load)
   font-size: 13px; line-height: 1.8;
 }
 .dep-tip { font-size: 11.5px; color: var(--brand-text-3); margin-top: 4px; line-height: 1.6; }
-.attach-box { width: 100%; }
+/* 抽屉式编辑（仿 NextTodo 详情面板） */
+.todo-drawer :deep(.el-drawer__header) { display: none; }
+.todo-drawer :deep(.el-drawer__body) { padding: 0; }
+.todo-drawer :deep(.el-drawer__footer) {
+  border-top: 1px solid var(--el-border-color-lighter);
+  padding: 10px 16px;
+}
+.td { padding: 18px 26px 24px; }
+
+/* 标题 */
+.td-head { display: flex; align-items: flex-start; gap: 10px; padding-bottom: 12px; }
+.td-title-wrap { flex: 1; min-width: 0; }
+.td-title :deep(textarea) {
+  font-size: 22px; font-weight: 600; line-height: 1.35;
+  border: 0 !important; box-shadow: none !important; padding: 0;
+  background: transparent; color: var(--brand-text);
+  resize: none;
+}
+.td-close { color: var(--brand-text-3); font-size: 18px; padding: 4px; }
+.td-status { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.pill {
+  min-height: 22px; border-radius: 11px; padding: 0 9px;
+  display: inline-flex; align-items: center; font-size: 12px; font-weight: 600;
+}
+.pill.ready { background: rgba(46,125,50,.12); color: #2E7D32; }
+.pill.waiting { background: var(--hover-bg); color: var(--brand-text-3); }
+.pill.scheduled { background: rgba(27,79,140,.12); color: var(--brand-primary); }
+.pill.done, .pill.dropped { background: var(--hover-bg); color: var(--brand-text-3); }
+
+/* 属性行 */
+.td-props { border-top: .5px solid var(--el-border-color-lighter); }
+.td-prop {
+  display: flex; align-items: center; gap: 12px;
+  min-height: 50px;
+  margin: 0 -10px; padding: 0 12px;
+  border-radius: 6px;
+  border-bottom: .5px solid var(--el-border-color-lighter);
+  transition: background .15s;
+  cursor: pointer;
+}
+.td-prop:hover { background: var(--hover-bg); }
+.td-prop-ico { font-size: 17px; color: var(--brand-text-3); width: 20px; flex: none; }
+.td-prop-label { font-size: 14.5px; color: var(--brand-text); flex: none; width: 56px; }
+.td-prop-val { flex: 1; min-width: 0; margin-left: 12px; width: auto; max-width: none; }
+
+/* 用 .td-props 当锚点：Element 的日期组件根节点拿不到本组件的 scoped 标记 */
+.td-props :deep(.el-input__wrapper),
+.td-props :deep(.el-select__wrapper) {
+  box-shadow: none !important;
+  background: transparent !important;
+  padding: 0 8px;
+  min-height: 34px;
+  border-radius: 6px;
+  width: 100%;
+}
+.td-props :deep(.el-select),
+.td-props :deep(.el-date-editor) { width: 100%; margin: 0; }
+.td-props :deep(.el-select__wrapper) { padding-right: 4px; }
+.td-props :deep(.el-input__inner),
+.td-props :deep(.el-input__prefix),
+.td-props :deep(.el-input__suffix) { color: var(--brand-text-3); }
+.td-props :deep(.el-input__inner) {
+  text-align: right; font-size: 13.5px;
+}
+.td-props :deep(.el-select__placeholder),
+.td-props :deep(.el-select__selected-item) {
+  text-align: right; font-size: 13.5px; color: var(--brand-text-3);
+  justify-content: flex-end;
+}
+.td-props :deep(.el-select__placeholder.is-transparent) { color: var(--brand-text-3); }
+
+/* 行首已有图标，日期组件自带的前缀图标就别显示了 */
+.td-props :deep(.el-input__prefix) { display: none; }
+.td-props :deep(.el-input__inner) { padding-right: 2px; }
+
+/* 整行已经变色，控件本身保持透明 */
+.td-prop:hover :deep(.el-input__wrapper),
+.td-prop:hover :deep(.el-select__wrapper) {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.td-prop-sub { align-items: flex-start; padding-top: 10px; padding-bottom: 10px; }
+.td-prop-sub { border-bottom: .5px solid var(--el-border-color-lighter); }
+.td-inline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+.td-inline .hint { font-size: 12.5px; color: var(--brand-text-3); }
+
+/* 分区 */
+.td-sec { margin-top: 22px; }
+.td-sec h3 {
+  margin: 0 0 6px; font-size: 13px; font-weight: 600;
+  color: var(--brand-text-3);
+}
+.td-sec-sub { margin: 0 0 10px; font-size: 12px; color: var(--brand-text-3); }
+.td-muted { font-size: 12.5px; color: var(--brand-text-3); padding: 6px 0; }
+
+/* 描述 */
+.td-md :deep(textarea) {
+  font-size: 14.5px; line-height: 1.7;
+  border: 0 !important; box-shadow: none !important; padding: 0;
+  background: transparent; color: var(--brand-text); resize: none;
+}
+
+/* 附件 */
+.td-file {
+  display: flex; align-items: center; gap: 8px;
+  min-height: 42px; padding: 0 2px;
+  border-bottom: .5px solid var(--el-border-color-lighter);
+  font-size: 13.5px;
+}
+.td-file-name {
+  color: var(--brand-text); text-decoration: none;
+  max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.td-file-name:hover { color: var(--brand-primary); text-decoration: underline; }
+.td-file-size { margin-left: auto; font-size: 12px; color: var(--brand-text-3); }
+.td-file-x {
+  border: 0; background: transparent; cursor: pointer;
+  color: var(--brand-text-3); padding: 2px 4px; display: flex;
+}
+.td-file-x:hover { color: #C62828; }
+
+.td-add {
+  display: flex; align-items: center; gap: 8px;
+  min-height: 42px; padding: 0 2px; cursor: pointer;
+  color: var(--brand-primary); font-size: 13.5px; font-weight: 500;
+}
+.td-add:hover { background: var(--hover-bg); border-radius: 6px; }
+
+/* 前置 */
+.td-dep {
+  display: flex; align-items: center; gap: 10px;
+  min-height: 44px; padding: 0 2px;
+  border-bottom: .5px solid var(--el-border-color-lighter);
+  font-size: 13.5px;
+}
+.td-dep .dot {
+  width: 10px; height: 10px; border-radius: 5px;
+  border: 2px solid var(--brand-primary); flex: none; margin: 0 5px;
+}
+.td-dep-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.td-dep-pick { width: 100%; margin-top: 4px; }
+.td-dep-pick :deep(.el-select__wrapper) {
+  box-shadow: none !important; background: transparent !important;
+  color: var(--brand-primary); padding-left: 2px;
+}
+.td-dep-pick :deep(.el-select__placeholder) { color: var(--brand-primary); font-size: 13.5px; }
+
+.td-foot { display: flex; align-items: center; gap: 8px; }
 .attach-empty { font-size: 12px; color: var(--brand-text-3); margin-bottom: 8px; }
 .attach-item {
   display: flex; align-items: center; gap: 8px;

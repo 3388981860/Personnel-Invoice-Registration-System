@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>DawnUI 微交互对比</title>
+<link rel="stylesheet" href="vendor/element-plus.css" />
+<link rel="stylesheet" href="lib/set-08.css" />
+<link rel="stylesheet" href="lib/set-07/kit.css" />
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 28px 32px 60px;
+    font: 14px/1.7 "Microsoft YaHei", system-ui, sans-serif;
+    background: #f5f7fa; color: #1f2937;
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .lead { color: #6b7280; font-size: 13px; margin-bottom: 22px; }
+  .warn {
+    background: #fff7e6; border: 1px solid #ffd591; color: #8a5a00;
+    border-radius: 6px; padding: 9px 12px; font-size: 12.5px; margin-bottom: 22px;
+  }
+  .sec { margin-bottom: 34px; }
+  .sec-hd {
+    display: flex; align-items: baseline; gap: 10px;
+    margin-bottom: 12px; padding-bottom: 8px; border-bottom: 2px solid #e5e7eb;
+  }
+  .sec-hd b { font-size: 16px; }
+  .sec-hd span { color: #9ca3af; font-size: 12px; }
+  .pair {
+    display: grid; grid-template-columns: 1fr 1.15fr; gap: 16px;
+    align-items: stretch; margin-bottom: 16px;
+  }
+  .side {
+    background: #fff; border-radius: 10px; padding: 14px 16px;
+    border: 1px solid #e5e7eb; display: flex; flex-direction: column;
+  }
+  .side.old { border-color: #e5e7eb; }
+  .side.new { border-color: #bfdbfe; background: #fbfdff; }
+  .side-hd {
+    font-size: 12px; color: #6b7280; margin-bottom: 10px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .tag {
+    font-size: 11px; padding: 1px 7px; border-radius: 10px;
+    background: #eef2f7; color: #64748b;
+  }
+  .tag.blue { background: #dbeafe; color: #1d4ed8; }
+  .stage-area {
+    flex: 1; min-height:160px; display: flex; align-items: center; justify-content: center;
+    min-height: 132px; gap: 22px; flex-wrap: wrap;
+  }
+  .note { font-size: 12px; color: #9ca3af; margin-top: 8px; }
+  .demo-cell {
+    background: #14161a; border-radius: 8px; padding: 8px;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .foot { font-size: 12px; color: #6b7280; border-top: 1px solid #e5e7eb; padding-top: 14px; }
+  .foot a { color: #2563eb; }
+</style>
+</head>
+<body>
+
+<h1>DawnUI 微交互 · 与现有界面对比</h1>
+<div class="lead">左边是平台现在用的 Element Plus（同版本，真实组件），右边是 DawnUI 的候选实现，都可以直接操作。</div>
+
+<div class="warn">
+  <b>许可提醒</b>：DawnUI 用 PolyForm Noncommercial 1.0.0，公司内部系统算商业用途，真要用需要向作者拿授权（csuyincs@gmail.com）。这里只做评估对比，不进生产。
+</div>
+
+<!-- ============ 开关 ============ -->
+<div class="sec">
+  <div class="sec-hd"><b>一、开关</b><span>平台里「报销状态」这种开关，点了就改钱的状态</span></div>
+
+  <div class="pair">
+    <div class="side old">
+      <div class="side-hd"><span class="tag">现在</span> Element Plus el-switch</div>
+      <div class="stage-area" id="ep-switch"></div>
+      <div class="note">40×20 圆角滑块，点击立即变色。没有「保存中」「失败回滚」，误触也无法撤销。</div>
+    </div>
+    <div class="side new">
+      <div class="side-hd"><span class="tag blue">DawnUI</span> 30 · Guarded Switch 防误触开关</div>
+      <div class="stage-area"><div class="demo-cell" id="dw-guarded"></div></div>
+      <div class="note">要按住拖动一段距离才生效，避免手滑。适合「整单标记已报销」这种不可逆操作。</div>
+    </div>
+  </div>
+
+  <div class="pair">
+    <div class="side old">
+      <div class="side-hd"><span class="tag">现在</span> 点击后无反馈</div>
+      <div class="stage-area" id="ep-switch2"></div>
+      <div class="note">网络慢的时候，界面已经变了但服务端还没存，用户不知道到底成没成。</div>
+    </div>
+    <div class="side new">
+      <div class="side-hd"><span class="tag blue">DawnUI</span> 29 · Optimistic Switch 乐观开关</div>
+      <div class="stage-area"><div class="demo-cell" id="dw-optimistic"></div></div>
+      <div class="note">先翻转，后台保存：快时不闪、慢时显示转圈、失败自动回滚并说明原因 + 重试。</div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 按钮 ============ -->
+<div class="sec">
+  <div class="sec-hd"><b>二、按钮</b><span>「主操作 + 次要操作」挤在一起的场景</span></div>
+
+  <div class="pair">
+    <div class="side old">
+      <div class="side-hd"><span class="tag">现在</span> 并排两个 el-button</div>
+      <div class="stage-area" id="ep-button"></div>
+      <div class="note">「审核通过」和「退回」并排，两个都是主按钮的样子，容易点错。</div>
+    </div>
+    <div class="side new">
+      <div class="side-hd"><span class="tag blue">DawnUI</span> 09 · Split Button 分裂按钮</div>
+      <div class="stage-area"><div class="demo-cell" id="dw-split"></div></div>
+      <div class="note">主操作占大头，次要操作收进右侧小三角。误点概率明显下降。</div>
+    </div>
+  </div>
+
+  <div class="pair">
+    <div class="side old">
+      <div class="side-hd"><span class="tag">现在</span> 提交后有 loading，但没完成感</div>
+      <div class="stage-area" id="ep-button2"></div>
+      <div class="note">按钮变灰转圈，结束后直接变回原样，用户要自己判断成功没有。</div>
+    </div>
+    <div class="side new">
+      <div class="side-hd"><span class="tag blue">DawnUI</span> 08 · Follow Button（加号变对勾）</div>
+      <div class="stage-area"><div class="demo-cell" id="dw-follow"></div></div>
+      <div class="note">状态变化有明确的形变过程，「已提交」这件事一眼可见。</div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 加载 ============ -->
+<div class="sec">
+  <div class="sec-hd"><b>三、加载</b><span>现在只有 el-loading 那个圈</span></div>
+
+  <div class="pair">
+    <div class="side old">
+      <div class="side-hd"><span class="tag">现在</span> el-loading 转圈</div>
+      <div class="stage-area" id="ep-loading"></div>
+      <div class="note">一个 42px 的 CSS 圆环，没有阶段，没有进度，看不出还要多久。</div>
+    </div>
+    <div class="side new">
+      <div class="side-hd"><span class="tag blue">DawnUI</span> 08 · Searching 搜索中</div>
+      <div class="stage-area"><div class="demo-cell" id="dw-searching"></div></div>
+      <div class="note">带节奏的搜索态，比纯转圈更容易让人相信「它真的在干活」。</div>
+    </div>
+  </div>
+
+  <div class="pair">
+    <div class="side old">
+      <div class="side-hd"><span class="tag">现在</span> 刷卡操作无进度</div>
+      <div class="stage-area" id="ep-loading2"></div>
+      <div class="note">批量查验 42 张发票时，界面只是转圈，不知道到第几张了。</div>
+    </div>
+    <div class="side new">
+      <div class="side-hd"><span class="tag blue">DawnUI</span> 08 · Sync / Progress Bar</div>
+      <div class="stage-area">
+        <div class="demo-cell" id="dw-sync"></div>
+        <div class="demo-cell" id="dw-progress"></div>
+      </div>
+      <div class="note">同步态有明确起点终点；进度条能把「42 张里的第几张」直接显示出来。</div>
+    </div>
+  </div>
+</div>
+
+<div class="foot">
+  左：Element Plus（平台同版本 UMD 构建）　右：DawnUI，来自
+  <a href="https://github.com/csuyincs-creator/dawnui" target="_blank">csuyincs-creator/dawnui</a>（PolyForm Noncommercial 1.0.0，仅评估用）
+</div>
+
+<script src="vendor/vue.js"></script>
+<script src="vendor/element-plus.js"></script>
+
+<!-- DawnUI 运行时：core 必须先于各 set -->
+<script src="lib/core.js"></script>
+<script src="lib/set-08.js"></script>
+<script src="lib/set-07/kit.js"></script>
+<script src="lib/set-07/09-split-button.js"></script>
+<script src="lib/set-07/29-optimistic-switch.js"></script>
+<script src="lib/set-07/30-guarded-switch.js"></script>
+
+<script>
+/* ---------------- 左侧：Element Plus 真组件 ---------------- */
+const { createApp, h, ref } = Vue
+const ElSwitch = ElementPlus.ElSwitch
+const ElButton = ElementPlus.ElButton
+
+function mountEP(el, render) {
+  const app = createApp({ render })
+  app.use(ElementPlus)
+  app.mount(el)
+}
+
+// 报销状态开关（当前平台就是这么用的）
+mountEP('#ep-switch', () => h('div', { style: 'display:flex;gap:14px;align-items:center' }, [
+  h('span', { style: 'font-size:12.5px;color:#6b7280' }, '已报销'),
+  h(ElSwitch, { modelValue: true }),
+  h(ElSwitch, { modelValue: false })
+]))
+
+const sw2 = ref(false)
+mountEP('#ep-switch2', () => h('div', { style: 'display:flex;gap:14px;align-items:center' }, [
+  h('span', { style: 'font-size:12.5px;color:#6b7280' }, '点我试试'),
+  h(ElSwitch, { modelValue: sw2.value, 'onUpdate:modelValue': x => { sw2.value = x } })
+]))
+
+mountEP('#ep-button', () => h('div', { style: 'display:flex;gap:10px' }, [
+  h(ElButton, { type: 'success' }, () => '审核通过'),
+  h(ElButton, { type: 'warning', plain: true }, () => '退回修改')
+]))
+
+const submitting = ref(false)
+mountEP('#ep-button2', () => h(ElButton, {
+  type: 'primary', loading: submitting.value,
+  onClick: () => { submitting.value = true; setTimeout(() => { submitting.value = false }, 1600) }
+}, () => submitting.value ? '提交中' : '提交报销单'))
+
+// Element Plus 的 loading 视觉（就是它的 CSS 圆环）
+document.querySelector('#ep-loading').innerHTML =
+  '<div class="el-loading-spinner" style="position:static"><svg class="circular" viewBox="0 0 50 50">' +
+  '<circle class="path" cx="25" cy="25" r="20" fill="none"/></svg></div>'
+document.querySelector('#ep-loading2').innerHTML =
+  '<div class="el-loading-spinner" style="position:static"><svg class="circular" viewBox="0 0 50 50">' +
+  '<circle class="path" cx="25" cy="25" r="20" fill="none"/></svg>' +
+  '<p class="el-loading-text">正在查验第 12 / 42 张…</p></div>'
+
+/* ---------------- 右侧：DawnUI 真组件 ---------------- */
+function buildDawn(setId, enName, host) {
+  const set = UIM.sets.find(s => s.id === setId)
+  if (!set) return console.warn('找不到合集', setId)
+  const item = set.items.find(i => i.en === enName)
+  if (!item) return console.warn('找不到组件', enName, '可选：', set.items.map(i => i.en).join(' / '))
+  UIM.active = setId                      // 只有 active 的合集才跑动画
+  const stage = document.createElement('div')
+  stage.style.cssText = 'position:relative;width:160px;height:136px'
+  host.append(stage)
+  try {
+    item.build(stage)
+  } catch (e) {
+    console.warn('渲染失败', enName, e)
+  }
+}
+
+[['#dw-guarded', '07', 'Guarded Switch'],
+ ['#dw-optimistic', '07', 'Optimistic Switch'],
+ ['#dw-split', '07', 'Split Button'],
+ ['#dw-follow', '08', 'Follow Button'],
+ ['#dw-searching', '08', 'Searching'],
+ ['#dw-sync', '08', 'Sync'],
+ ['#dw-progress', '08', 'Progress Bar']
+].forEach(([sel, setId, name]) => {
+  const host = document.querySelector(sel)
+  if (host) buildDawn(setId, name, host)
+})
+
+console.log('DawnUI 合集:', UIM.sets.map(s => s.id + ':' + s.items.length + '个').join(', '))
+</script>
+</body>
+</html>
