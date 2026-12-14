@@ -303,9 +303,12 @@
 
       <template #footer>
         <div class="td-foot">
-          <el-button v-if="form.id" text @click="toggle(form, 'drop'); dlg = false">放弃</el-button>
+          <el-button v-if="form.id" text @click="dropAndClose">放弃</el-button>
+          <span class="td-save-state" :class="saveState">
+            {{ saveState === 'saving' ? '保存中…' : saveState === 'saved' ? '已自动保存' : '' }}
+          </span>
           <div style="flex:1" />
-          <el-button text @click="dlg = false">取消</el-button>
+          <el-button text @click="closeDrawer">关闭</el-button>
           <el-button type="primary" :loading="saving" @click="save">保存</el-button>
         </div>
       </template>
@@ -314,7 +317,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Check, Close, Delete, EditPen, Folder, FolderOpened, Plus,
@@ -342,6 +345,10 @@ const dlg = ref(false)
 const candidates = ref([])
 const attachments = ref([])
 const formStatus = ref('')
+const saveState = ref('')            // '' | 'saving' | 'saved'
+let autoTimer = null
+let dirty = false
+let hydrating = false               // 回填表单时不要触发自动保存
 const weeklyDlg = ref(false)
 const weeklyText = ref('')
 const weekRange = ref([])
@@ -423,7 +430,11 @@ async function openEdit(t) {
     repeat_month_day: t.repeat_month_day || 1,
     repeat_until: t.repeat_until || ''
   })
+  hydrating = true
   formStatus.value = t.status || ''
+  dirty = false
+  saveState.value = ''
+  setTimeout(() => { hydrating = false }, 50)
   await loadCandidates(t.id)
   await loadAttachments(t.id)
   dlg.value = true
@@ -479,6 +490,51 @@ function removeDep(i) {
 
 function focusFolder() {
   /* 点整行时把焦点交给下拉，交给 Element 自己处理即可 */
+}
+
+/** 改动后等 700ms 再存，避免边打边写库 */
+function scheduleAutoSave() {
+  if (!form.id || hydrating) return
+  dirty = true
+  saveState.value = 'saving'
+  clearTimeout(autoTimer)
+  autoTimer = setTimeout(autoSave, 700)
+}
+
+async function autoSave() {
+  if (!form.id || !dirty) return
+  try {
+    await api.todoSave({ ...form, repeat_weekdays: (form.repeat_weekdays || []).join(',') })
+    await api.todoDeps({ id: form.id, deps: form.deps || [] })
+    dirty = false
+    saveState.value = 'saved'
+    await load()
+    setTimeout(() => {
+      if (saveState.value === 'saved') saveState.value = ''
+    }, 2000)
+  } catch (e) {
+    saveState.value = ''
+    ElMessage.error('自动保存失败：' + (e.message || ''))
+  }
+}
+
+/** 关闭前把没存的改动立刻落库 */
+async function flushSave() {
+  clearTimeout(autoTimer)
+  if (!dirty) return
+  await autoSave()
+}
+
+async function closeDrawer() {
+  await flushSave()
+  dlg.value = false
+}
+
+async function dropAndClose() {
+  clearTimeout(autoTimer)
+  dirty = false
+  toggle(form, 'drop')
+  dlg.value = false
 }
 
 async function loadAttachments(taskId) {
@@ -596,6 +652,9 @@ async function save() {
     const r = await api.todoSave(payload)
     const id = form.id || r.id
     if (id) await api.todoDeps({ id, deps: form.deps || [] })
+    clearTimeout(autoTimer)
+    dirty = false
+    saveState.value = ''
     ElMessage.success('已保存')
     dlg.value = false
     await load()
@@ -662,6 +721,8 @@ async function removeFolder(f) {
     ElMessage.error(e.message || '删除失败')
   }
 }
+
+watch(form, () => scheduleAutoSave(), { deep: true })
 
 onMounted(load)
 </script>
@@ -896,6 +957,12 @@ onMounted(load)
 .td-dep-pick :deep(.el-select__placeholder) { color: var(--brand-primary); font-size: 13.5px; }
 
 .td-foot { display: flex; align-items: center; gap: 8px; }
+.td-save-state {
+  font-size: 12px; color: var(--brand-text-3);
+  transition: opacity .2s;
+}
+.td-save-state.saving { color: var(--brand-primary); }
+.td-save-state.saved { color: #2E7D32; }
 .attach-empty { font-size: 12px; color: var(--brand-text-3); margin-bottom: 8px; }
 .attach-item {
   display: flex; align-items: center; gap: 8px;
