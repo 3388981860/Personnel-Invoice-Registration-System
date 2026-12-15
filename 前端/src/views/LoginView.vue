@@ -5,13 +5,7 @@
       <div class="login-right">
         <div class="qr-box">
           <span class="logo big">
-            <svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor" aria-hidden="true">
-              <path d="M12 2.6 21.4 7.4H2.6L12 2.6Z"/>
-              <rect x="4.6" y="9.1" width="2.5" height="8.2" rx=".5"/>
-              <rect x="10.75" y="9.1" width="2.5" height="8.2" rx=".5"/>
-              <rect x="16.9" y="9.1" width="2.5" height="8.2" rx=".5"/>
-              <rect x="2.9" y="18.4" width="18.2" height="2.5" rx=".7"/>
-            </svg>
+            <BrandLogo :size="56" />
           </span>
           <div class="qr-title">人数行政平台</div>
           <div class="qr-sub">ADMINISTRATION PLATFORM</div>
@@ -33,13 +27,7 @@
       <div class="login-left">
         <div class="login-head">
           <span class="logo">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
-              <path d="M12 2.6 21.4 7.4H2.6L12 2.6Z"/>
-              <rect x="4.6" y="9.1" width="2.5" height="8.2" rx=".5"/>
-              <rect x="10.75" y="9.1" width="2.5" height="8.2" rx=".5"/>
-              <rect x="16.9" y="9.1" width="2.5" height="8.2" rx=".5"/>
-              <rect x="2.9" y="18.4" width="18.2" height="2.5" rx=".7"/>
-            </svg>
+            <BrandLogo :size="22" />
           </span>
           <span class="head-name">人数行政平台</span>
           <el-link
@@ -107,9 +95,7 @@
           <div v-if="mode === 'login'" class="ding-wrap">
             <div class="ding-split"><span>或</span></div>
             <el-button class="ding-btn" size="large" :loading="dingLoading" @click="loginByDingTalk">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
-                <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm5.2 7.1-3.7 4.3c-.6.7-1.4 1.1-2.3 1.1-.5 0-.9-.1-1.3-.4-.4-.2-.6-.6-.6-1 0-.3.2-.6.5-.9l.6-.6-2.9-.7c-.4-.1-.6-.5-.4-.9.1-.3.4-.5.7-.5l4.9.6-1.4 1.5c-.2.2-.2.4 0 .5.1.1.3.1.4 0l3.4-2.6c.4-.3 1-.3 1.4 0 .4.3.5.9.2 1.3z"/>
-              </svg>
+              <img :src="dingLogo" width="19" height="19" alt="钉钉" style="flex:none" />
               钉钉登录
             </el-button>
           </div>
@@ -131,6 +117,8 @@ import { ElMessage } from 'element-plus'
 import { User, Lock } from '@element-plus/icons-vue'
 import { api } from '../api'
 import { loadMe, state } from '../store'
+import BrandLogo from '../components/BrandLogo.vue'
+import dingLogo from '../assets/dingtalk.png'
 import { skinVersion } from '../theme'
 
 const router = useRouter()

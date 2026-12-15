@@ -24,9 +24,9 @@
         </div>
         <el-row v-if="contract.totals" :gutter="12">
           <el-col :span="6" style="margin-bottom:12px">
-            <div class="kpi" style="border-top-color:#1B4F8C">
+            <div class="kpi" style="border-top-color:var(--brand-primary)">
               <div class="kpi-k">收入合同额</div>
-              <div class="kpi-v" style="color:#1B4F8C">{{ money(contract.totals.income_total) }}</div>
+              <div class="kpi-v" style="color:var(--brand-primary)">{{ money(contract.totals.income_total) }}</div>
             </div>
           </el-col>
           <el-col :span="6" style="margin-bottom:12px">
@@ -141,11 +141,17 @@ const sub = computed(() => {
 const contract = reactive({ totals: null, by_unit: [], watch: [], by_set: [] })
 
 /** 回款进度条的颜色：低红、中黄、高绿 */
+/** 主题主色（换皮肤跟着变） */
+function brandColor() {
+  return getComputedStyle(document.documentElement)
+    .getPropertyValue('--brand-primary').trim() || '#1B4F8C'
+}
+
 function ratioColor(p) {
   const v = Number(p || 0)
-  if (v >= 90) return '#16A34A'
-  if (v >= 50) return '#C8A45C'
-  if (v > 0) return '#E0A32E'
+  if (v >= 90) return '#16A34A'                       // 达标：绿（语义色）
+  if (v >= 50) return brandColor()                    // 及格：主题主色
+  if (v > 0) return '#E0A32E'                         // 偏低：橙（语义色）
   return '#CBD5E1'
 }
 
@@ -168,10 +174,16 @@ const cards = computed(() => {
   ]
 })
 
+/** 读当前主题的 CSS 变量，图表线条跟着皮肤走 */
+function cssVar(name, fallback) {
+  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+  return v || fallback
+}
+
 const AXIS = {
-  axisLine: { lineStyle: { color: '#D1D5DB' } },
-  axisLabel: { color: '#6B7280', fontSize: 11 },
-  splitLine: { lineStyle: { color: '#F3F4F6' } }
+  get axisLine() { return { lineStyle: { color: cssVar('--el-border-color', '#D1D5DB') } } },
+  get axisLabel() { return { color: cssVar('--el-text-color-secondary', '#6B7280'), fontSize: 11 } },
+  get splitLine() { return { lineStyle: { color: cssVar('--el-border-color-lighter', '#F3F4F6') } } }
 }
 
 /** 主色（带透明度），换肤后自动跟着变 */

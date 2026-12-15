@@ -56,7 +56,7 @@
           查验
         </el-button>
         <el-button type="primary" plain @click="exportExcel">导出</el-button>
-        <el-button :color="groupMode ? '#1B4F8C' : ''" plain @click="toggleGroup">
+        <el-button :type="groupMode ? 'primary' : 'default'" plain @click="toggleGroup">
           {{ groupMode ? '按报销单归集' : '平铺显示' }}
         </el-button>
         <span class="text-muted" style="margin-left:auto;font-size:12.5px">
@@ -162,10 +162,13 @@
             <span v-if="row.__group" class="grp-stat">
               {{ row.__reported }}/{{ row.__count }}
             </span>
-            <el-switch v-else-if="can('review')"
-              :model-value="Number(row.status) === 1"
-              @update:model-value="(v) => setStatus(row, v)"
-            />
+            <!-- 点开关不要冒泡到行，否则会顺带打开详情 -->
+            <span v-else-if="can('review')" class="cell-stop" @click.stop @mousedown.stop>
+              <el-switch
+                :model-value="Number(row.status) === 1"
+                @update:model-value="(v) => setStatus(row, v)"
+              />
+            </span>
             <el-tag v-else size="small" :type="Number(row.status) === 1 ? 'success' : 'danger'">
               {{ Number(row.status) === 1 ? '已报销' : '未报销' }}
             </el-tag>
@@ -810,5 +813,6 @@ onMounted(reload)
 .grp-no { color: var(--brand-primary); }
 .grp-count { font-size: 12.5px; color: var(--brand-text-3); font-weight: 400; }
 .grp-total { font-weight: 700; color: var(--brand-primary); }
+.cell-stop { display: inline-flex; }
 .grp-stat { font-size: 12.5px; color: var(--brand-text-3); font-weight: 500; }
 </style>

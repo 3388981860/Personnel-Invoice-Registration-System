@@ -539,7 +539,7 @@ onBeforeUnmount(() => {
 .cal-cell-day { font-size: 16px; font-weight: 600; }
 .cal-cell.off .cal-cell-day { color: #C62828; }
 .cal-cell-today {
-  font-size: 10px; color: #fff; background: #1B4F8C;
+  font-size: 10px; color: #fff; background: var(--brand-primary);
   border-radius: 3px; padding: 0 3px; line-height: 14px;
 }
 .cal-cell-lunar {
@@ -563,8 +563,9 @@ onBeforeUnmount(() => {
 
 .kpi-row { padding: 14px 16px 4px; }
 .kpi {
-  border: 1px solid #E5E9F0; border-left: 3px solid #1B4F8C;
-  border-radius: 6px; padding: 10px 14px; background: #fff;
+  border: 1px solid var(--el-border-color-lighter);
+  border-left: 3px solid var(--brand-primary);
+  border-radius: 6px; padding: 10px 14px; background: var(--panel-bg, #fff);
 }
 .kpi.ok { border-left-color: #2E7D32; }
 .kpi.warn { border-left-color: #E6A23C; }

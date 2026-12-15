@@ -2,7 +2,7 @@
   <div class="app-shell">
     <!-- 左侧导航 -->
     <aside class="sidebar">
-      <div class="sb-logo"><span class="logo"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 2.6 21.4 7.4H2.6L12 2.6Z"/><rect x="4.6" y="9.1" width="2.5" height="8.2" rx=".5"/><rect x="10.75" y="9.1" width="2.5" height="8.2" rx=".5"/><rect x="16.9" y="9.1" width="2.5" height="8.2" rx=".5"/><rect x="2.9" y="18.4" width="18.2" height="2.5" rx=".7"/><rect x="9.9" y="20.9" width="4.2" height="1.4" rx=".4"/></svg></span><b>人数行政平台</b></div>
+      <div class="sb-logo"><span class="logo"><BrandLogo :size="22" /></span><b>人数行政平台</b></div>
 
       <nav class="sb-nav" :class="{ editing: menuEdit }">
         <div v-if="menuEdit" class="sb-edit-hint">
@@ -131,6 +131,7 @@ import {
   EditPen, Tickets, Clock, Files, DataAnalysis, User, Document,
   FolderOpened, Coin, Bell, ArrowDown, Setting, SwitchButton, Box, Stamp, Brush
 , List , Rank } from '@element-plus/icons-vue'
+import BrandLogo from '../components/BrandLogo.vue'
 
 import { api } from '../api'
 import { state, isAdmin, can, refreshBadges, applyStats } from '../store'

@@ -528,7 +528,7 @@ async function submit() {
 .paper-meta td { border-bottom: 1px solid #E5E9F0; padding: 5px 10px 5px 4px; font-size: 13px; }
 .paper-sec {
   font-size: 13px; font-weight: 600; margin: 14px 0 6px;
-  padding-left: 8px; border-left: 3px solid #1B4F8C;
+  padding-left: 8px; border-left: 3px solid var(--brand-primary);
 }
 .paper-table { width: 100%; border-collapse: collapse; }
 .paper-table th, .paper-table td { border: 1px solid #E0E5EC; padding: 6px 8px; font-size: 12.5px; }
@@ -551,5 +551,9 @@ async function submit() {
   background: #F9FAFB; color: #6B7280; cursor: pointer;
   transition: all .15s;
 }
-.drop:hover, .drop.over { border-color: #1B4F8C; background: #E3F0FB; color: #1B4F8C; }
+.drop:hover, .drop.over {
+  border-color: var(--brand-primary);
+  background: var(--selbar-bg, #E3F0FB);
+  color: var(--brand-primary);
+}
 </style>

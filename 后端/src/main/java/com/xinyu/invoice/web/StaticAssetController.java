@@ -64,14 +64,27 @@ public class StaticAssetController {
     }
 
     /** 浏览器默认会来要这个 */
-    @GetMapping({"/favicon.ico", "/vite.svg"})
+    @GetMapping({"/favicon.ico", "/favicon.svg", "/vite.svg", "/apple-touch-icon.png"})
     public ResponseEntity<byte[]> rootFiles(jakarta.servlet.http.HttpServletRequest req)
             throws IOException {
         String name = req.getRequestURI().substring(1);
-        Path f = props.web().resolve(name).normalize();
-        if (!f.startsWith(props.web()) || !Files.isRegularFile(f)) {
+        Path root = props.web().normalize();
+        Path f = root.resolve(name).normalize();
+        if (!f.startsWith(root) || !Files.isRegularFile(f)) {
             return ResponseEntity.notFound().build();
         }
-        return ResponseEntity.ok().body(Files.readAllBytes(f));
+        String lower = name.toLowerCase();
+        MediaType type = MediaType.APPLICATION_OCTET_STREAM;
+        if (lower.endsWith(".svg")) {
+            type = MediaType.valueOf("image/svg+xml");
+        } else if (lower.endsWith(".ico")) {
+            type = MediaType.valueOf("image/x-icon");
+        } else if (lower.endsWith(".png")) {
+            type = MediaType.IMAGE_PNG;
+        }
+        return ResponseEntity.ok()
+                .contentType(type)
+                .cacheControl(CacheControl.maxAge(1, TimeUnit.DAYS).cachePublic())
+                .body(Files.readAllBytes(f));
     }
 }
