@@ -837,3 +837,32 @@ html[data-dark] .login-right,
 html[data-dark] .login-left { background: #1B1F26; border-color: #2E3641; }
 html[data-dark] .login-right,
 html[data-dark] .login-left { color: var(--brand-text); }
+
+
+/* 表格末尾的隐形占位列：只吃宽度，不显示边框和底色 */
+.el-table th.el-table__cell.filler-col,
+.el-table td.el-table__cell.filler-col,
+.el-table .filler-col {
+  padding: 0 !important;
+  background: transparent !important;
+  border-right: 0 !important;
+  border-bottom: 0 !important;
+}
+.el-table tr:hover > td.el-table__cell.filler-col {
+  background: transparent !important;
+}
+.el-table th.el-table__cell.filler-col,
+.el-table td.el-table__cell.filler-col {
+  border-left: 0 !important;
+  box-shadow: none !important;
+}
+.el-table th.filler-col {
+  border-bottom: 1px solid var(--el-border-color-lighter) !important;
+}
+.el-table .filler-col .cell {
+  padding: 0 !important;
+  overflow: hidden;
+}
+.el-table--border .filler-col:last-child {
+  border-right: none !important;
+}

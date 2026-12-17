@@ -46,54 +46,59 @@
       </div>
 
       <el-table :data="pagedProjects" v-loading="loading" size="small" border
+                :fit="false"
+                ref="tableRef"
+                @header-dragend="onColDrag"
                 max-height="calc(100vh - 232px)"
                 empty-text="还没有项目，点右上角「新建项目」">
-        <el-table-column prop="code" label="编号" width="104" />
-        <el-table-column label="项目集" width="150" show-overflow-tooltip>
+        <el-table-column prop="code" label="编号" :width="w('code', 104)" />
+        <el-table-column label="项目集" :width="w('set', 150)" show-overflow-tooltip>
           <template #default="{ row }">
             <span :class="{ 'text-muted': !row.set_name }">{{ row.set_name || '—' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="项目名称" min-width="220" show-overflow-tooltip>
+        <el-table-column label="项目名称" :width="cw('name', 260)" show-overflow-tooltip>
           <template #default="{ row }">
             <el-link type="primary" :underline="false" class="proj-link"
                      @click="openProject(row.id)">{{ row.name }}</el-link>
           </template>
         </el-table-column>
-        <el-table-column prop="unit" label="甲方单位" width="130" />
-        <el-table-column label="创建人" width="100">
+        <el-table-column prop="unit" label="甲方单位" :width="w('unit', 130)" />
+        <el-table-column label="创建人" :width="w('owner', 100)">
           <template #default="{ row }">
             <span :class="{ 'text-muted': !row.owner_name }">{{ row.owner_name || '—' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="服务期" width="180">
+        <el-table-column label="服务期" :width="w('period', 180)">
           <template #default="{ row }">
             <span class="text-muted">{{ period(row) }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="contract_count" label="合同" width="64" align="center" />
-        <el-table-column label="收入合同" width="110" align="right">
+        <el-table-column prop="contract_count" label="合同" :width="w('count', 64)" align="center" />
+        <el-table-column label="收入合同" :width="w('income', 110)" align="right">
           <template #default="{ row }"><span class="money">{{ money(row.income_amount) }}</span></template>
         </el-table-column>
-        <el-table-column label="已开票" width="130" align="right">
+        <el-table-column label="已开票" :width="w('invoiced', 130)" align="right">
           <template #default="{ row }">
             <span class="money">{{ money(row.invoiced) }}</span>
             <span class="ratio">{{ pct(row.invoiced, row.income_amount) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="已回款" width="130" align="right">
+        <el-table-column label="已回款" :width="w('received', 130)" align="right">
           <template #default="{ row }">
             <span class="money">{{ money(row.received) }}</span>
             <span class="ratio">{{ pct(row.received, row.income_amount) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="120" align="center" fixed="right">
+        <el-table-column label="操作" :width="w('ops', 120)" align="center">
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="openProject(row.id)">详情</el-button>
             <el-button link type="danger" size="small" v-if="isAdmin"
                        @click="removeProject(row)">删除</el-button>
           </template>
         </el-table-column>
+        <!-- 占位列：把剩余空间吃掉，这样拖别的列时不会挤动它们 -->
+        <el-table-column :width="fillerW" label="" class-name="filler-col" header-class-name="filler-col" />
       </el-table>
 
       <div class="pager">
@@ -412,7 +417,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
 import { isAdmin } from '../store'
@@ -449,6 +454,65 @@ const page = ref(1)
 const pageSize = ref(20)
 
 /** 当前页的项目 */
+/* ---------------- 列宽（可拖动 + 记住） ---------------- */
+const COL_KEY = 'contracts-colw'
+const COL_DEFAULT = {
+  code: 104, set: 150, name: 260, unit: 130, owner: 100,
+  period: 180, count: 64, income: 110, invoiced: 130, received: 130, ops: 120
+}
+const colW = ref({ ...COL_DEFAULT })
+try {
+  const saved = JSON.parse(localStorage.getItem(COL_KEY) || '{}')
+  Object.keys(COL_DEFAULT).forEach(k => {
+    if (typeof saved[k] === 'number' && saved[k] > 30) colW.value[k] = saved[k]
+  })
+} catch (e) { /* 忽略 */ }
+
+const tableRef = ref(null)
+const fillerW = ref(120)
+
+function w(key, def) {
+  return colW.value[key] || def
+}
+
+/** 项目名称是弹性列：吃掉剩余宽度 */
+const flexW = ref(0)
+function cw(key, def) {
+  return key === 'name' && flexW.value > 0 ? flexW.value : w(key, def)
+}
+
+/** 重新算占位列的宽度，让表格正好铺满容器 */
+function calcFiller() {
+  const el = tableRef.value?.$el
+  if (!el) return
+  const others = Object.keys(COL_DEFAULT)
+    .filter((k) => k !== 'name')
+    .reduce((s, k) => s + w(k, COL_DEFAULT[k]), 0)
+  const avail = el.clientWidth - 2
+  flexW.value = Math.max(COL_DEFAULT.name, Math.round(avail - others))
+  fillerW.value = 1
+}
+
+/** 列头拖完之后：存宽度、重算占位 */
+function onColDrag(newWidth, oldWidth, column) {
+  const map = {
+    '编号': 'code', '项目集': 'set', '项目名称': 'name', '甲方单位': 'unit',
+    '创建人': 'owner', '服务期': 'period', '合同': 'count', '收入合同': 'income',
+    '已开票': 'invoiced', '已回款': 'received', '操作': 'ops'
+  }
+  const key = column?.property || map[column?.label]
+  if (key && COL_DEFAULT[key] !== undefined) {
+    colW.value[key] = Math.round(newWidth)
+    try {
+      localStorage.setItem(COL_KEY, JSON.stringify(colW.value))
+    } catch (e) { /* 忽略 */ }
+  }
+  nextTick(() => {
+    calcFiller()
+    setTimeout(calcFiller, 60)
+  })
+}
+
 const pagedProjects = computed(() => {
   const start = (page.value - 1) * pageSize.value
   return projects.value.slice(start, start + pageSize.value)
@@ -838,6 +902,11 @@ function exportExcel() {
 function openFile(id) {
   window.open(`/api/contract/file?id=${id}`, '_blank')
 }
+
+onMounted(() => {
+  calcFiller()
+  window.addEventListener('resize', calcFiller)
+})
 
 onMounted(async () => {
   await loadCustomers()

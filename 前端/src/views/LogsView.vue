@@ -16,21 +16,24 @@
       </div>
 
       <el-table v-loading="loading" :data="paged" size="small" style="width:100%"
-                max-height="calc(100vh - 164px)">
-        <el-table-column prop="created_at" label="时间" width="170" />
-        <el-table-column label="对象" width="100">
+                max-height="calc(100vh - 164px)"
+                :fit="false" ref="tableRef" @header-dragend="onColDrag">
+        <el-table-column prop="created_at" label="时间" :width="w('时间', 170)" />
+        <el-table-column label="对象" :width="w('对象', 100)">
           <template #default="{ row }">
             <el-tag size="small" effect="plain">{{ targetText(row.target_type) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="动作" width="160">
+        <el-table-column label="动作" :width="w('动作', 160)">
           <template #default="{ row }">
             <el-tag size="small" :type="actionType(row.action)" class="action-tag">{{ actionText(row.action) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="detail" label="说明" min-width="260" show-overflow-tooltip />
-        <el-table-column prop="username" label="操作人" width="120" />
-      </el-table>
+        <el-table-column prop="detail" label="说明" :width="cw('说明', 260)" show-overflow-tooltip />
+        <el-table-column prop="username" label="操作人" :width="w('操作人', 120)" />
+
+        <el-table-column :width="fillerW" label="" class-name="filler-col" header-class-name="filler-col" />
+       </el-table>
 
       <div class="pager">
         <el-pagination
@@ -50,6 +53,17 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'
+import { useColWidth } from '../utils/colWidth'
+/* 列宽：可独立拖动 + 记住 */
+const { tableRef, fillerW, w, onColDrag, initColWidth, cw } =
+  useColWidth('logs-colw', {
+  '时间': 170,
+  '对象': 100,
+  '动作': 160,
+  '说明': 260,
+  '操作人': 120
+}, '说明')
+
 
 const logs = ref([])
 const loading = ref(false)
@@ -122,6 +136,10 @@ async function load() {
     loading.value = false
   }
 }
+
+onMounted(() => {
+  initColWidth()
+})
 
 onMounted(load)
 </script>

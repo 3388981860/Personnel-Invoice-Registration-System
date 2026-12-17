@@ -26,24 +26,25 @@
       </div>
 
       <el-table :data="list" v-loading="loading" size="small" border
-                max-height="calc(100vh - 240px)">
-        <el-table-column prop="no" label="单号" width="120">
+                max-height="calc(100vh - 240px)"
+                :fit="false" ref="tableRef" @header-dragend="onColDrag">
+        <el-table-column prop="no" label="单号" :width="w('单号', 120)">
           <template #default="{ row }"><span class="mono">{{ row.no }}</span></template>
         </el-table-column>
-        <el-table-column prop="buyer_name" label="单位全称" min-width="200" show-overflow-tooltip />
-        <el-table-column label="开票金额" width="120" align="right">
+        <el-table-column prop="buyer_name" label="单位全称" :width="cw('单位全称', 200)" show-overflow-tooltip />
+        <el-table-column label="开票金额" :width="w('开票金额', 120)" align="right">
           <template #default="{ row }"><span class="money">{{ money(row.amount) }}</span></template>
         </el-table-column>
-        <el-table-column prop="content" label="开票内容" min-width="180" show-overflow-tooltip />
-        <el-table-column prop="inv_type" label="类型" width="96" />
-        <el-table-column prop="applicant_name" label="申请人" width="96" />
-        <el-table-column label="状态" width="96">
+        <el-table-column prop="content" label="开票内容" :width="w('开票内容', 180)" show-overflow-tooltip />
+        <el-table-column prop="inv_type" label="类型" :width="w('类型', 96)" />
+        <el-table-column prop="applicant_name" label="申请人" :width="w('申请人', 96)" />
+        <el-table-column label="状态" :width="w('状态', 96)">
           <template #default="{ row }">
             <el-tag size="small" :type="statusType(row.status)">{{ statusText(row.status) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="created_at" label="创建时间" width="150" />
-        <el-table-column label="操作" width="230" align="right">
+        <el-table-column prop="created_at" label="创建时间" :width="w('创建时间', 150)" />
+        <el-table-column label="操作" :width="w('操作', 230)" align="right">
           <template #default="{ row }">
             <el-button v-if="canEdit(row)" link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
             <el-button v-if="canSign(row)" link type="primary" size="small" @click="openSign(row)">签名</el-button>
@@ -59,7 +60,9 @@
             <el-button v-if="canEdit(row)" link type="danger" size="small" @click="remove(row)">删除</el-button>
           </template>
         </el-table-column>
-      </el-table>
+
+        <el-table-column :width="fillerW" label="" class-name="filler-col" header-class-name="filler-col" />
+       </el-table>
     </div>
 
     <!-- 申请单表单 -->
@@ -170,6 +173,21 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
 import { state, can, isAdmin, refreshBadges } from '../store'
 import SignPad from '../components/SignPad.vue'
+import { useColWidth } from '../utils/colWidth'
+/* 列宽：可独立拖动 + 记住 */
+const { tableRef, fillerW, w, onColDrag, initColWidth, cw } =
+  useColWidth('invoice-req-colw', {
+  '单号': 120,
+  '单位全称': 200,
+  '开票金额': 120,
+  '开票内容': 180,
+  '类型': 96,
+  '申请人': 96,
+  '状态': 96,
+  '创建时间': 150,
+  '操作': 230
+}, '单位全称')
+
 
 const list = ref([])
 const pending = ref(0)
@@ -423,6 +441,10 @@ async function saveInvoiced() {
 function print(row) {
   window.open(`/invoice-print/${row.id}`, '_blank')
 }
+
+onMounted(() => {
+  initColWidth()
+})
 
 onMounted(async () => {
   await load()

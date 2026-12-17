@@ -48,16 +48,17 @@
       </div>
 
       <el-table :data="pagedList" v-loading="loading" size="small" border
-                max-height="calc(100vh - 300px)" @selection-change="onSelect">
+                max-height="calc(100vh - 300px)" @selection-change="onSelect"
+                :fit="false" ref="tableRef" @header-dragend="onColDrag">
         <el-table-column type="selection" width="42" :selectable="() => true" />
-        <el-table-column prop="code" label="资产编号" width="130">
+        <el-table-column prop="code" label="资产编号" :width="w('资产编号', 130)">
           <template #default="{ row }">
             <el-link type="primary" :underline="false" class="asset-link" @click="openDetail(row)">
               {{ row.code }}
             </el-link>
           </template>
         </el-table-column>
-        <el-table-column label="名称" min-width="170" show-overflow-tooltip>
+        <el-table-column label="名称" :width="cw('名称', 170)" show-overflow-tooltip>
           <template #default="{ row }">
             <el-tooltip v-if="row.incomplete" placement="top">
               <template #content>
@@ -70,33 +71,35 @@
             </el-link>
           </template>
         </el-table-column>
-        <el-table-column prop="type" label="类型" width="90" />
-        <el-table-column label="状态" width="80" align="center">
+        <el-table-column prop="type" label="类型" :width="w('类型', 90)" />
+        <el-table-column label="状态" :width="w('状态', 80)" align="center">
           <template #default="{ row }">
             <el-tag size="small" :type="statusType(row.status)">{{ row.status }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="user_name" label="使用人" width="140" show-overflow-tooltip />
-        <el-table-column prop="dept" label="部门" width="110" show-overflow-tooltip />
-        <el-table-column prop="location" label="位置" width="110" show-overflow-tooltip />
-        <el-table-column prop="buy_date" label="采购日期" width="105" />
-        <el-table-column label="原值" width="105" align="right">
+        <el-table-column prop="user_name" label="使用人" :width="w('使用人', 140)" show-overflow-tooltip />
+        <el-table-column prop="dept" label="部门" :width="w('部门', 110)" show-overflow-tooltip />
+        <el-table-column prop="location" label="位置" :width="w('位置', 110)" show-overflow-tooltip />
+        <el-table-column prop="buy_date" label="采购日期" :width="w('采购日期', 105)" />
+        <el-table-column label="原值" :width="w('原值', 105)" align="right">
           <template #default="{ row }"><span class="money">{{ money(row.price) }}</span></template>
         </el-table-column>
-        <el-table-column label="累计折旧" width="105" align="right">
+        <el-table-column label="累计折旧" :width="w('累计折旧', 105)" align="right">
           <template #default="{ row }"><span class="money">{{ money(row.acc_dep) }}</span></template>
         </el-table-column>
-        <el-table-column label="净值" width="105" align="right">
+        <el-table-column label="净值" :width="w('净值', 105)" align="right">
           <template #default="{ row }"><span class="money">{{ money(row.net_value) }}</span></template>
         </el-table-column>
-        <el-table-column prop="ip" label="IP" width="130" show-overflow-tooltip />
-        <el-table-column label="操作" width="130" align="center" fixed="right">
+        <el-table-column prop="ip" label="IP" :width="w('IP', 130)" show-overflow-tooltip />
+        <el-table-column label="操作" :width="w('操作', 130)" align="center" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
             <el-button v-if="isAdmin" link type="danger" size="small" @click="remove(row)">删除</el-button>
           </template>
         </el-table-column>
-      </el-table>
+
+        <el-table-column :width="fillerW" label="" class-name="filler-col" header-class-name="filler-col" />
+       </el-table>
 
       <div class="pager">
         <el-pagination v-model:current-page="page" v-model:page-size="pageSize"
@@ -291,6 +294,25 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { WarningFilled } from '@element-plus/icons-vue'
 import { api } from '../api'
 import { isAdmin } from '../store'
+import { useColWidth } from '../utils/colWidth'
+/* 列宽：可独立拖动 + 记住 */
+const { tableRef, fillerW, w, onColDrag, initColWidth, cw } =
+  useColWidth('assets-colw', {
+  '资产编号': 130,
+  '名称': 170,
+  '类型': 90,
+  '状态': 80,
+  '使用人': 140,
+  '部门': 110,
+  '位置': 110,
+  '采购日期': 105,
+  '原值': 105,
+  '累计折旧': 105,
+  '净值': 105,
+  'IP': 130,
+  '操作': 130
+}, '名称')
+
 
 const list = ref([])
 const stats = ref({ total: 0, in_use: 0, idle: 0, public: 0, price: 0, net: 0 })
@@ -485,6 +507,10 @@ const depInfo = computed(() => {
   }
   const acc = Math.min(price, monthly * months)
   return { monthly, months, acc, net: Math.max(0, price - acc) }
+})
+
+onMounted(() => {
+  initColWidth()
 })
 
 onMounted(async () => {

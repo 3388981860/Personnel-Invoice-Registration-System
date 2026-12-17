@@ -60,7 +60,7 @@
           {{ groupMode ? '按报销单归集' : '平铺显示' }}
         </el-button>
         <span class="text-muted" style="margin-left:auto;font-size:12.5px">
-          共 {{ rows.length }} 条　合计 {{ money(stats?.total?.amount) }}　
+          共 {{ rows.length }} 条　合计 {{ money(stats?.total?.amount) }}
           其中未报销 {{ money(stats?.unpaid?.amount) }}
         </span>
       </div>
@@ -89,21 +89,21 @@
 
       <!-- 表格 -->
       <el-table
-        ref="tableRef"
         v-loading="loading"
         :data="displayRows"
         :row-key="rowKey"
         border
+        stripe
         size="small"
         style="width:100%"
         :row-class-name="rowClass"
         @selection-change="onSelect"
         @row-click="onTableRowClick"
         max-height="calc(100vh - 258px)"
-      >
+                :fit="false" ref="colTableRef" @header-dragend="onColDrag">
         <el-table-column type="selection" width="52" align="center" reserve-selection
                          :selectable="(row) => !row.__group" />
-        <el-table-column label="报销单号" width="176">
+        <el-table-column label="报销单号" :width="w('报销单号', 176)">
           <template #default="{ row }">
             <template v-if="row.__group">
               <span class="grp-arrow">{{ expanded[row.__key] ? '▾' : '▸' }}</span>
@@ -119,27 +119,27 @@
             <el-tag v-if="row.batch_review === 'returned'" size="small" type="danger" style="margin-left:4px">退回</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="invoice_no" label="发票号码" width="174">
+        <el-table-column prop="invoice_no" label="发票号码" :width="w('发票号码', 174)">
           <template #default="{ row }">
             <span v-if="row.__group" class="grp-count">{{ row.__count }} 张发票</span>
             <span v-else class="mono">{{ row.invoice_no }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="invoice_date" label="开票日期" width="104">
+        <el-table-column prop="invoice_date" label="开票日期" :width="w('开票日期', 104)">
           <template #default="{ row }">
             <span v-if="row.__group">{{ row.__dates }}</span>
             <span v-else>{{ row.invoice_date }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="金额（含税）" width="116" align="right">
+        <el-table-column label="金额（含税）" :width="w('金额（含税）', 116)" align="right">
           <template #default="{ row }">
             <span class="money" :class="{ 'grp-total': row.__group }">
               {{ row.__group ? money(row.__total) : money(row.amount) }}
             </span>
           </template>
         </el-table-column>
-        <el-table-column prop="person" label="报销人" width="92" />
-        <el-table-column label="收款人" width="128">
+        <el-table-column prop="person" label="报销人" :width="w('报销人', 92)" />
+        <el-table-column label="收款人" :width="w('收款人', 128)">
           <template #default="{ row }">
             <el-tooltip
               v-if="row.payee_names"
@@ -157,7 +157,7 @@
             <span v-else class="text-muted">—</span>
           </template>
         </el-table-column>
-        <el-table-column label="报销状态" width="110" align="center">
+        <el-table-column label="报销状态" :width="w('报销状态', 110)" align="center">
           <template #default="{ row }">
             <span v-if="row.__group" class="grp-stat">
               {{ row.__reported }}/{{ row.__count }}
@@ -174,7 +174,7 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="查验" width="104">
+        <el-table-column label="查验" :width="w('查验', 104)">
           <template #default="{ row }">
             <span v-if="row.__group" class="grp-stat">
               {{ row.__audited }}/{{ row.__count }}
@@ -182,8 +182,8 @@
             <el-tag v-else size="small" :type="auditType(row.audit_status)">{{ auditText(row.audit_status) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="note" label="备注" min-width="80" show-overflow-tooltip />
-        <el-table-column label="操作" :width="isReview ? 210 : 100" align="center" fixed="right">
+        <el-table-column prop="note" label="备注" :width="cw('备注', 80)" show-overflow-tooltip />
+        <el-table-column label="操作" :width="isReview ? 210 : 100" align="center">
           <template #default="{ row }">
             <template v-if="row.__group">
               <el-button link type="primary" size="small" @click.stop="openBatch(row.batch_id)">
@@ -209,7 +209,9 @@
             </el-tooltip>
           </template>
         </el-table-column>
-      </el-table>
+
+        <el-table-column :width="fillerW" label="" class-name="filler-col" header-class-name="filler-col" />
+       </el-table>
 
       <div v-if="!groupMode" class="pager">
         <span class="text-muted" style="font-size:13px">第 {{ page }} / {{ pageCount }} 页</span>
@@ -276,6 +278,21 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
 import { state, isAdmin, can, applyStats, refreshBadges } from '../store'
 import DetailDrawer from '../components/DetailDrawer.vue'
+import { useColWidth } from '../utils/colWidth'
+/* 列宽：可独立拖动 + 记住 */
+const { tableRef: colTableRef, fillerW, w, cw, onColDrag, initColWidth } =
+  useColWidth('ledger-colw', {
+  '报销单号': 176,
+  '发票号码': 174,
+  '开票日期': 104,
+  '金额（含税）': 116,
+  '报销人': 92,
+  '收款人': 128,
+  '报销状态': 110,
+  '查验': 104,
+  '备注': 80
+}, '备注')
+
 
 const route = useRoute()
 const router = useRouter()
@@ -290,7 +307,7 @@ const stats = ref(null)
 const filters = reactive({ q: '', person: '', month: '', status: '', audit: '', batch: '', review: '' })
 const selection = ref([])
 const page = ref(1)
-const tableRef = ref(null)
+const tableRef = colTableRef
 const pageSize = ref(20)
 
 const drawerVisible = ref(false)
@@ -762,6 +779,10 @@ watch(() => route.name, () => {
   reload()
 })
 
+onMounted(() => {
+  initColWidth()
+})
+
 onMounted(reload)
 </script>
 
@@ -802,10 +823,12 @@ onMounted(reload)
 :deep(.el-table__row) { cursor: pointer; }
 /* 归集行 */
 :deep(.grp-row) {
-  background: var(--selbar-bg, #EEF4FF);
   font-weight: 600;
 }
-:deep(.grp-row:hover > td) { background: var(--hover-bg, #E8F0FB) !important; }
+:deep(.grp-row > td:first-child) {
+  box-shadow: inset 3px 0 0 var(--brand-primary);
+}
+:deep(.grp-row:hover > td) { background: var(--hover-bg, #EEF4FF) !important; }
 .grp-arrow {
   display: inline-block; width: 14px; color: var(--brand-primary);
   font-size: 12px; transition: transform .15s;

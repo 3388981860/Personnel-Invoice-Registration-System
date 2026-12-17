@@ -15,28 +15,31 @@
       </div>
 
       <el-table v-loading="loading" :data="rows" size="small" style="width:100%"
-                empty-text="还没有用印申请">
-        <el-table-column prop="dt_business_id" label="审批编号" width="210">
+                empty-text="还没有用印申请"
+                :fit="false" ref="tableRef" @header-dragend="onColDrag">
+        <el-table-column prop="dt_business_id" label="审批编号" :width="w('审批编号', 210)">
           <template #default="{ row }">
             <span class="mono">{{ row.dt_business_id || '同步中…' }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="doc_name" label="用印文件名称" min-width="260" show-overflow-tooltip />
-        <el-table-column prop="doc_category" label="文件类别" width="100" align="center" />
-        <el-table-column prop="seal_type" label="印章" width="90" align="center" />
-        <el-table-column prop="copies" label="份数" width="72" align="center" />
-        <el-table-column prop="applicant_name" label="经办人" width="100" align="center" />
-        <el-table-column prop="biz_date" label="日期" width="110" align="center" />
-        <el-table-column label="状态" width="100" align="center">
+        <el-table-column prop="doc_name" label="用印文件名称" :width="cw('用印文件名称', 260)" show-overflow-tooltip />
+        <el-table-column prop="doc_category" label="文件类别" :width="w('文件类别', 100)" align="center" />
+        <el-table-column prop="seal_type" label="印章" :width="w('印章', 90)" align="center" />
+        <el-table-column prop="copies" label="份数" :width="w('份数', 72)" align="center" />
+        <el-table-column prop="applicant_name" label="经办人" :width="w('经办人', 100)" align="center" />
+        <el-table-column prop="biz_date" label="日期" :width="w('日期', 110)" align="center" />
+        <el-table-column label="状态" :width="w('状态', 100)" align="center">
           <template #default="{ row }">
             <el-tag size="small" :type="tagType(row.status)">{{ row.status_text }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="created_at" label="提交时间" width="160" align="center" />
-        <el-table-column prop="finish_time" label="完成时间" width="160" align="center">
+        <el-table-column prop="created_at" label="提交时间" :width="w('提交时间', 160)" align="center" />
+        <el-table-column prop="finish_time" label="完成时间" :width="w('完成时间', 160)" align="center">
           <template #default="{ row }">{{ row.finish_time || '—' }}</template>
         </el-table-column>
-      </el-table>
+
+        <el-table-column :width="fillerW" label="" class-name="filler-col" header-class-name="filler-col" />
+       </el-table>
       <div v-if="total > size" class="page-bar">
         <el-pagination
           layout="total, prev, pager, next"
@@ -131,6 +134,22 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'
 import { state, isAdmin } from '../store'
+import { useColWidth } from '../utils/colWidth'
+/* 列宽：可独立拖动 + 记住 */
+const { tableRef, fillerW, w, onColDrag, initColWidth, cw } =
+  useColWidth('seal-colw', {
+  '审批编号': 210,
+  '用印文件名称': 260,
+  '文件类别': 100,
+  '印章': 90,
+  '份数': 72,
+  '经办人': 100,
+  '日期': 110,
+  '状态': 100,
+  '提交时间': 160,
+  '完成时间': 160
+}, '用印文件名称')
+
 
 const rows = ref([])
 const total = ref(0)
@@ -295,6 +314,10 @@ async function submit() {
     submitting.value = false
   }
 }
+
+onMounted(() => {
+  initColWidth()
+})
 
 onMounted(async () => {
   await load()
