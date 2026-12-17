@@ -2,7 +2,7 @@
   <div class="app-shell">
     <!-- 左侧导航 -->
     <aside class="sidebar">
-      <div class="sb-logo"><span class="logo"><BrandLogo :size="22" /></span><b>人数行政平台</b></div>
+      <div class="sb-logo"><span class="logo"><BrandLogo :size="22" tone="inherit" /></span><b>人数行政平台</b></div>
 
       <nav class="sb-nav" :class="{ editing: menuEdit }">
         <div v-if="menuEdit" class="sb-edit-hint">

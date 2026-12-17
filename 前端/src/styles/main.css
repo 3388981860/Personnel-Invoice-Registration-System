@@ -207,6 +207,7 @@ body {
   display: flex; align-items: center; justify-content: center;
   background: transparent;
   border-radius: 5px;
+  color: var(--sb-on-fg);
 }
 .sb-logo .logo svg { display: block; }
 .sb-logo b { color: var(--sb-on-fg); font-size: 14px; font-weight: 600; letter-spacing: .5px; }
