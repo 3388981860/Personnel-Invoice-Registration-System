@@ -867,3 +867,10 @@ html[data-dark] .login-left { color: var(--brand-text); }
 .el-table--border .filler-col:last-child {
   border-right: none !important;
 }
+
+
+/* 未勾选的复选框：把对勾彻底隐藏（scaleY(0) 在高分屏会漏出一条细线） */
+.el-table .el-checkbox:not(.is-checked):not(.is-indeterminate) .el-checkbox__inner::after,
+.el-table .el-checkbox:not(.is-checked):not(.is-indeterminate) .el-checkbox__inner::before {
+  display: none !important;
+}

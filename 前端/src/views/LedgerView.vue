@@ -400,7 +400,7 @@ function rowKey(row) {
 }
 
 function rowClass({ row }) {
-  if (row.__group) return 'grp-row'
+  if (row.__group) return expanded[row.__key] ? 'grp-row grp-open' : 'grp-row'
   return row.__grp ? 'child-row' : ''
 }
 
@@ -838,6 +838,10 @@ onMounted(reload)
 :deep(.grp-row) {
   font-weight: 600;
 }
+/* 展开时才显示左侧色条：只有组行一根，不会被行分隔线切断 */
+:deep(.grp-open > td:first-child) {
+  box-shadow: inset 3px 0 0 var(--brand-primary);
+}
 :deep(.grp-row:hover > td) { background: var(--hover-bg, #EEF4FF) !important; }
 .grp-arrow {
   display: inline-flex; align-items: center; justify-content: center;
@@ -858,25 +862,6 @@ onMounted(reload)
   from { opacity: 0; transform: translateY(-8px); }
   to { opacity: 1; transform: none; }
 }
-/* 枝干线：从组头往下连到每一行 */
-:deep(.child-row > td:first-child) {
-  position: relative;
-  background-image: linear-gradient(
-    to right,
-    transparent 25px,
-    var(--el-border-color) 25px,
-    var(--el-border-color) 26px,
-    transparent 26px
-  );
-}
-/* 每个子行的小横杠，指向发票行 */
-:deep(.child-row > td:first-child)::after {
-  content: '';
-  position: absolute; left: 26px; top: 50%;
-  width: 8px; height: 1px;
-  background: var(--el-border-color);
-}
-:deep(.child-row) { background: rgba(248, 250, 253, .7); }
 .grp-no { color: var(--brand-primary); }
 .grp-count { font-size: 12.5px; color: var(--brand-text-3); font-weight: 400; }
 .grp-total { font-weight: 700; color: var(--brand-primary); }
