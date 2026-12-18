@@ -98,19 +98,31 @@ public class InvoiceWriteController extends BaseController {
                 throw new ApiException("这张单已经报销，已锁定，不能删除", 409);
             }
         }
-        // 规则：只有发起人本人，且单据不是「已通过」
-        if (ownerOfRec(rec) != uid(u)) {
-            throw new ApiException("只有提交人自己才能删除", 403);
-        }
-        Object bid = rec.get("batch_id");
-        if (bid != null) {
-            Map<String, Object> b = batchQuery.detail(((Number) bid).longValue());
-            if (b != null) {
-                if (BatchQueryRepo.ownerOf(b) != uid(u)) {
-                    throw new ApiException("只有提交人自己才能删除", 403);
+        // 管理员不受限；普通用户只能是发起人本人，且单据不能是「已通过」
+        boolean admin = SessionService.isAdmin(u);
+        if (!admin) {
+            if (ownerOfRec(rec) != uid(u)) {
+                throw new ApiException("只有提交人自己才能删除", 403);
+            }
+            Object bid = rec.get("batch_id");
+            if (bid != null) {
+                Map<String, Object> b = batchQuery.detail(((Number) bid).longValue());
+                if (b != null) {
+                    if (BatchQueryRepo.ownerOf(b) != uid(u)) {
+                        throw new ApiException("只有提交人自己才能删除", 403);
+                    }
+                    if ("approved".equals(BatchQueryRepo.reviewStatus(b))) {
+                        throw new ApiException("单据已通过审核，不能删除", 409);
+                    }
                 }
-                if ("approved".equals(BatchQueryRepo.reviewStatus(b))) {
-                    throw new ApiException("单据已通过审核，不能删除", 409);
+            }
+        } else {
+            // 已报销锁定的单据，管理员也要先把「已报销」取消再删
+            Object bid = rec.get("batch_id");
+            if (bid != null) {
+                Map<String, Object> b = batchQuery.detail(((Number) bid).longValue());
+                if (b != null && Boolean.TRUE.equals(b.get("locked"))) {
+                    throw new ApiException("这张单已经报销并锁定，请先取消报销再删除", 409);
                 }
             }
         }

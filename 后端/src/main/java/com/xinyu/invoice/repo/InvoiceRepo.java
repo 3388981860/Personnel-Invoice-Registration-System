@@ -14,7 +14,10 @@ public class InvoiceRepo {
 
     private static final String SELECT_INVOICE =
             "SELECT i.*, b.batch_no AS batch_no, b.review_status AS batch_review, "
-                    + "b.owner_id AS batch_owner FROM invoices i "
+                    + "b.owner_id AS batch_owner, "
+                    + "CASE WHEN b.id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM invoices x "
+                    + "WHERE x.batch_id = b.id AND COALESCE(x.status,0) = 0) THEN 1 ELSE 0 END AS batch_locked "
+                    + "FROM invoices i "
                     + "LEFT JOIN batches b ON b.id = i.batch_id";
 
     /** 排序字段白名单，避免 SQL 注入 */

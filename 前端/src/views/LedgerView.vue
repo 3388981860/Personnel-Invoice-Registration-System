@@ -84,6 +84,15 @@
         <el-button v-if="can('audit')" size="small" @click="startAudit">查验选中</el-button>
         <el-button size="small" @click="attachDialog = true">加入报销单</el-button>
         <el-button size="small" @click="detachSelected">从单里拆出</el-button>
+        <el-button
+          type="danger"
+          plain
+          size="small"
+          :disabled="!deletableSelected.length"
+          @click="removeSelected"
+        >
+          删除选中{{ deletableSelected.length ? '（' + deletableSelected.length + '）' : '' }}
+        </el-button>
         <el-button size="small" link @click="clearSelection">取消选择</el-button>
       </div>
 
@@ -99,11 +108,11 @@
         :row-class-name="rowClass"
         :row-style="rowStyle"
         @selection-change="onSelect"
+        @select="onRowSelect"
         @row-click="onTableRowClick"
         max-height="calc(100vh - 258px)"
                 :fit="false" ref="colTableRef" @header-dragend="onColDrag">
-        <el-table-column type="selection" width="52" align="center" reserve-selection
-                         :selectable="(row) => !row.__group" />
+        <el-table-column type="selection" width="52" align="center" reserve-selection />
         <el-table-column label="报销单号" :width="w('报销单号', 176)">
           <template #default="{ row }">
             <template v-if="row.__group">
@@ -277,7 +286,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { Lock } from '@element-plus/icons-vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -480,10 +489,51 @@ function canEditRow(r) {
 }
 function canDeleteRow(r) {
   if (!state.me) return false
+  // 管理员：只要单据没锁定就能删（已报销锁定的要在单据里先取消）
+  if (isAdmin.value) return !r.batch_locked
   const owner = Number(r.owner_id || r.batch_owner || 0)
   if (owner !== Number(state.me.id)) return false
   if (!r.batch_id) return true
   return r.batch_review !== 'approved'
+}
+
+/** 可批量删除的条数（当前选中的里面有多少张有权限） */
+const deletableSelected = computed(() => selection.value.filter((r) => canDeleteRow(r)))
+
+/** 批量删除选中的发票 */
+async function removeSelected() {
+  const rows = deletableSelected.value
+  if (!rows.length) {
+    ElMessage.warning('选中的发票都没有删除权限')
+    return
+  }
+  const extra = selection.value.length - rows.length
+  try {
+    await ElMessageBox.confirm(
+      `确定删除 ${rows.length} 张发票吗？${extra > 0 ? `（另有 ${extra} 张没有权限，会跳过）` : ''}`,
+      '批量删除',
+      { type: 'warning', confirmButtonText: '删除', confirmButtonClass: 'el-button--danger' }
+    )
+  } catch (e) {
+    return
+  }
+  let ok = 0
+  let fail = 0
+  for (const r of rows) {
+    try {
+      await api.remove(r.id)
+      ok++
+    } catch (e) {
+      fail++
+    }
+  }
+  clearSelection()
+  await reload()
+  if (fail === 0) {
+    ElMessage.success(`已删除 ${ok} 张`)
+  } else {
+    ElMessage.warning(`删除 ${ok} 张，${fail} 张失败（可能已锁定）`)
+  }
 }
 
 async function reload() {
@@ -507,7 +557,72 @@ async function reload() {
   }
 }
 
-function onSelect(list) { selection.value = list }
+function onSelect(list) {
+  // 组行本身不算「选中的发票」，只统计真正的发票行
+  const invs = list.filter((r) => !r.__group)
+  selection.value = invs
+  // 勾完之后，让报销单行的框跟着它的发票走（全选才勾上）
+  queueSyncGroups(invs)
+}
+
+let syncing = false
+let syncTimer = null
+
+/** 等选项落定后再同步组行状态，避免和 Element 内部更新打架 */
+function queueSyncGroups(invs) {
+  clearTimeout(syncTimer)
+  syncTimer = setTimeout(() => syncGroups(invs), 30)
+}
+
+/**
+ * 报销单行 = 它下面所有发票的「全选」指示：
+ * 全部选中 → 勾上；否则取消（部分选中时不勾，Element 没法给行级 indeterminate）。
+ */
+function syncGroups(invs) {
+  if (syncing) return
+  const picked = new Set((invs || selection.value).map((r) => r.id))
+  syncing = true
+  try {
+    for (const g of groups.value) {
+      if (!g.invoices.length) continue
+      const all = g.invoices.every((inv) => picked.has(inv.id))
+      tableRef.value?.toggleRowSelection(g, all)
+    }
+  } finally {
+    setTimeout(() => { syncing = false }, 40)
+  }
+}
+
+/**
+ * 点报销单行的勾选框 = 展开这一单并全选里面的发票。
+ * 收起时子行不在表格数据里，所以要先把组展开再逐个勾。
+ */
+async function onRowSelect(list, row) {
+  if (!row || !row.__group || syncing) return
+  const checked = [].concat(list || []).some((r) => r && r.__key === row.__key)
+  syncing = true
+  try {
+    if (checked) {
+      expanded[row.__key] = true
+      await nextTick()
+      await nextTick()
+      const g = groups.value.find((x) => x.__key === row.__key)
+      for (const inv of (g ? g.invoices : [])) {
+        tableRef.value?.toggleRowSelection(inv, true)
+      }
+    } else {
+      const g = groups.value.find((x) => x.__key === row.__key)
+      for (const inv of (g ? g.invoices : [])) {
+        tableRef.value?.toggleRowSelection(inv, false)
+      }
+    }
+  } finally {
+    setTimeout(() => {
+      syncing = false
+      syncGroups()
+    }, 40)
+  }
+}
 
 /** 选中的里面有多少张不在当前页（跨页保留） */
 const selectedOnOtherPages = computed(() => {
