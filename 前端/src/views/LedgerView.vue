@@ -97,6 +97,7 @@
         size="small"
         style="width:100%"
         :row-class-name="rowClass"
+        :row-style="rowStyle"
         @selection-change="onSelect"
         @row-click="onTableRowClick"
         max-height="calc(100vh - 258px)"
@@ -106,7 +107,12 @@
         <el-table-column label="报销单号" :width="w('报销单号', 176)">
           <template #default="{ row }">
             <template v-if="row.__group">
-              <span class="grp-arrow">{{ expanded[row.__key] ? '▾' : '▸' }}</span>
+              <span class="grp-arrow" :class="{ open: expanded[row.__key] }">
+                <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true">
+                  <path d="M4 2.5 L8 6 L4 9.5" fill="none" stroke="currentColor"
+                        stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </span>
               <span class="grp-no mono" title="点一行看里面的发票">{{ row.batch_no }}</span>
               <el-tag v-if="row.batch_review === 'submitted'" size="small" type="warning" style="margin-left:4px">待审</el-tag>
               <el-tag v-else-if="row.batch_review === 'returned'" size="small" type="danger" style="margin-left:4px">退回</el-tag>
@@ -383,7 +389,7 @@ const displayRows = computed(() => {
   for (const g of groups.value) {
     out.push(g)
     if (expanded[g.__key]) {
-      out.push(...g.invoices)
+      g.invoices.forEach((r, i) => out.push({ ...r, __i: i, __grp: g.__key }))
     }
   }
   return out
@@ -394,7 +400,14 @@ function rowKey(row) {
 }
 
 function rowClass({ row }) {
-  return row.__group ? 'grp-row' : ''
+  if (row.__group) return 'grp-row'
+  return row.__grp ? 'child-row' : ''
+}
+
+/** 子行带上 --i，用于「依次滑入」的延迟 */
+function rowStyle({ row }) {
+  if (row.__group || !row.__grp) return {}
+  return { '--i': String(row.__i || 0) }
 }
 
 function toggleGroupRow(row) {
@@ -825,14 +838,45 @@ onMounted(reload)
 :deep(.grp-row) {
   font-weight: 600;
 }
-:deep(.grp-row > td:first-child) {
-  box-shadow: inset 3px 0 0 var(--brand-primary);
-}
 :deep(.grp-row:hover > td) { background: var(--hover-bg, #EEF4FF) !important; }
 .grp-arrow {
-  display: inline-block; width: 14px; color: var(--brand-primary);
-  font-size: 12px; transition: transform .15s;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 16px; height: 16px; margin-right: 2px;
+  color: var(--brand-primary);
+  transition: transform .18s cubic-bezier(.3,.8,.3,1);
+  border-radius: 3px;
 }
+.grp-arrow.open { transform: rotate(90deg); }
+.grp-row:hover .grp-arrow { background: rgba(27, 79, 140, .10); }
+
+/* 展开的子行：依次滑入 + 左侧枝干线 */
+:deep(.child-row td .cell) {
+  animation: rowIn .22s cubic-bezier(.3,.8,.3,1) both;
+  animation-delay: calc(var(--i, 0) * 24ms);
+}
+@keyframes rowIn {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: none; }
+}
+/* 枝干线：从组头往下连到每一行 */
+:deep(.child-row > td:first-child) {
+  position: relative;
+  background-image: linear-gradient(
+    to right,
+    transparent 25px,
+    var(--el-border-color) 25px,
+    var(--el-border-color) 26px,
+    transparent 26px
+  );
+}
+/* 每个子行的小横杠，指向发票行 */
+:deep(.child-row > td:first-child)::after {
+  content: '';
+  position: absolute; left: 26px; top: 50%;
+  width: 8px; height: 1px;
+  background: var(--el-border-color);
+}
+:deep(.child-row) { background: rgba(248, 250, 253, .7); }
 .grp-no { color: var(--brand-primary); }
 .grp-count { font-size: 12.5px; color: var(--brand-text-3); font-weight: 400; }
 .grp-total { font-weight: 700; color: var(--brand-primary); }
