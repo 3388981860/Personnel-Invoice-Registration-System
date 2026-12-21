@@ -86,6 +86,7 @@ export const api = {
   dingtalkLoginUrl: () => get('/api/dingtalk/login-url'),
   attendanceToday: (force) => get('/api/attendance/today' + (force ? '?force=true' : '')),
   attendanceRefresh: () => post('/api/attendance/refresh', {}),
+  attendancePerson: (query) => get('/api/attendance/person', query),
   attendanceRecords: (query) => get('/api/attendance/records', query),
   attendanceMonth: (m) => get('/api/attendance/month?month=' + m),
   attendanceSyncMonth: (body) => post('/api/attendance/sync-month', body),

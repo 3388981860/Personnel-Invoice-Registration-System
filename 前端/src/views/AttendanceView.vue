@@ -36,7 +36,13 @@
       <el-table :data="data.rows" v-loading="loading" size="small"
                 class="att-table"
                 empty-text="还没有打卡数据，点右上角「刷新」">
-        <el-table-column prop="name" label="姓名" width="120" />
+        <el-table-column label="姓名" width="120">
+          <template #default="{ row }">
+            <el-link type="primary" :underline="false" @click.stop="openPerson(row.name, null, 'day')">
+              {{ row.name }}
+            </el-link>
+          </template>
+        </el-table-column>
         <el-table-column label="上班打卡" width="170">
           <template #default="{ row }">
             <span v-if="row.on_duty" class="mono">{{ row.on_duty.slice(11) }}</span>
@@ -85,7 +91,13 @@
         <el-table :data="monthData.rows" v-loading="monthLoading" size="small"
                   class="att-table"
                   empty-text="这个月还没有数据，点「同步本月数据」">
-          <el-table-column prop="name" label="姓名" min-width="140" />
+          <el-table-column label="姓名" min-width="140">
+            <template #default="{ row }">
+              <el-link type="primary" :underline="false" @click.stop="openPerson(row.name, month)">
+                {{ row.name }}
+              </el-link>
+            </template>
+          </el-table-column>
           <el-table-column prop="attended" label="出勤" min-width="100" align="center" />
           <el-table-column prop="late" label="迟到" min-width="100" align="center">
             <template #default="{ row }">
@@ -135,7 +147,13 @@
                   class="att-table" empty-text="这个时间段没有记录">
           <el-table-column prop="work_date" label="日期" width="120" />
           <el-table-column prop="weekday" label="星期" width="80" align="center" />
-          <el-table-column prop="name" label="姓名" width="100" />
+          <el-table-column label="姓名" width="100">
+            <template #default="{ row }">
+              <el-link type="primary" :underline="false" @click.stop="openPerson(row.name)">
+                {{ row.name }}
+              </el-link>
+            </template>
+          </el-table-column>
           <el-table-column label="上班打卡" width="120">
             <template #default="{ row }">
               <span class="mono">{{ row.on_time || '—' }}</span>
@@ -169,6 +187,141 @@
         </el-table>
       </template>
     </div>
+
+    <!-- 个人考勤 -->
+    <el-drawer v-model="personDlg" :title="'个人考勤 · ' + personName" size="560px" direction="rtl">
+      <div class="per-wrap">
+        <div class="per-bar">
+          <el-radio-group v-model="personSpan" size="small" @change="loadPerson">
+            <el-radio-button value="day">日</el-radio-button>
+            <el-radio-button value="week">周</el-radio-button>
+            <el-radio-button value="month">月</el-radio-button>
+          </el-radio-group>
+          <span class="per-range">{{ personFrom }} ~ {{ personTo }}</span>
+        </div>
+
+        <!-- 周：选第几周（未来的周不可点） -->
+        <div v-if="personSpan === 'week'" class="per-chips">
+          <el-button
+            v-for="w in monthWeeks" :key="w.idx"
+            size="small"
+            :type="personWeek === w.idx ? 'primary' : 'default'"
+            :disabled="w.future"
+            :plain="personWeek !== w.idx"
+            @click="pickWeek(w)"
+          >
+            第{{ ['一', '二', '三', '四', '五', '六'][w.idx - 1] }}周
+            <span class="chip-sub">{{ w.label }}</span>
+          </el-button>
+        </div>
+
+        <!-- 月：最近 6 个月 -->
+        <div v-if="personSpan === 'month'" class="per-chips">
+          <el-button
+            v-for="m in recentMonths" :key="m.value"
+            size="small"
+            :type="personMonth === m.value ? 'primary' : 'default'"
+            :disabled="m.future"
+            :plain="personMonth !== m.value"
+            @click="pickMonth(m)"
+          >
+            {{ m.label }}
+          </el-button>
+        </div>
+
+        <!-- 日：钉钉样式的月历 + 当日明细 -->
+        <template v-if="personSpan === 'day'">
+          <div class="cal-head">
+            <b>{{ calYear }}年{{ calMonth }}月</b>
+            <span class="cal-back" @click="backToToday">回到今天</span>
+          </div>
+          <div class="cal-grid">
+            <div v-for="w in ['日', '一', '二', '三', '四', '五', '六']" :key="'h' + w" class="cal-wd">{{ w }}</div>
+            <div v-for="(c, i) in calCells" :key="i" class="cal-cell"
+                 :class="{ blank: !c.day, today: c.isToday, sel: c.date === personDate }"
+                 @click="c.day && pickDay(c.date)">
+              <span v-if="c.day" class="cal-day">{{ c.day }}</span>
+              <i v-if="c.dot" class="cal-dot"></i>
+            </div>
+          </div>
+
+          <div class="day-sum">
+            <div class="ds-line">
+              <span class="ds-k">当日班次</span>
+              <span class="ds-v">固定上下班 默认班次 {{ dayDetail.shift || '08:30-17:00' }}</span>
+            </div>
+            <div class="ds-line">
+              <span class="ds-k">出勤统计</span>
+              <span class="ds-v">
+                打卡 {{ dayDetail.punchCount || 0 }} 次，时长 {{ dayDetail.spanHours || 0 }} 小时
+                <template v-if="dayDetail.overtime"> ，加班 {{ dayDetail.overtime }} 小时</template>
+              </span>
+            </div>
+          </div>
+
+          <div v-if="dayDetail.punches && dayDetail.punches.length" class="punch-list">
+            <div v-for="(p, i) in dayDetail.punches" :key="i" class="punch-row">
+              <i class="punch-dot"></i>
+              <div class="punch-main">
+                <div class="punch-title">
+                  <b>{{ p.type }} {{ (p.time || '').slice(11, 16) }}</b>
+                  <el-tag v-if="p.result && p.result !== 'Normal'" size="small" type="info" effect="plain">
+                    {{ punchResultText(p.result) }}
+                  </el-tag>
+                </div>
+                <div v-if="i > 0 && p.type === '上班'" class="punch-note">
+                  已经打过卡了，上班时间以最早打卡时间为准
+                </div>
+                <div v-if="p.address" class="punch-addr">📍 {{ p.address }}</div>
+              </div>
+            </div>
+          </div>
+          <div v-else class="punch-empty">
+            {{ dayDetail.status === '休息' ? '当天休息' : dayDetail.status === '请假' ? '当天请假' : '当天没有打卡记录' }}
+          </div>
+
+          <div class="day-foot">统计截至 {{ dayStamp }}</div>
+        </template>
+
+        <div v-if="personSpan !== 'day'" class="per-grid">
+          <div class="per-cell"><b>{{ person.summary.avgHours }}</b><span>平均工时</span></div>
+          <div class="per-cell"><b>{{ person.summary.attendDays }}</b><span>出勤天数</span></div>
+          <div class="per-cell"><b>{{ person.summary.shifts }}</b><span>出勤班次</span></div>
+          <div class="per-cell"><b>{{ person.summary.restDays }}</b><span>休息天数</span></div>
+          <div class="per-cell" :class="{ warn: person.summary.late > 0 }">
+            <b>{{ person.summary.late }}</b><span>迟到</span>
+          </div>
+          <div class="per-cell" :class="{ warn: person.summary.early > 0 }">
+            <b>{{ person.summary.early }}</b><span>早退</span>
+          </div>
+          <div class="per-cell" :class="{ bad: person.summary.miss > 0 }">
+            <b>{{ person.summary.miss }}</b><span>缺卡</span>
+          </div>
+          <div class="per-cell" :class="{ bad: person.summary.absent > 0 }">
+            <b>{{ person.summary.absent }}</b><span>旷工</span>
+          </div>
+          <div class="per-cell"><b>{{ person.summary.leave }}</b><span>请假</span></div>
+        </div>
+
+        <div v-if="personSpan !== 'day'" class="per-list">
+          <div v-for="d in person.days" :key="d.date" class="per-row">
+            <span class="per-date">{{ d.date }} {{ d.weekday }}</span>
+            <span class="per-time">
+              <template v-if="d.on_time || d.off_time">
+                {{ d.on_time || '—' }}<template v-if="d.off_time"> → {{ d.off_time }}</template>
+              </template>
+              <template v-else>—</template>
+            </span>
+            <el-tag size="small" :type="d.status === '正常' ? 'success'
+              : d.status === '迟到' ? 'warning'
+              : d.status === '旷工' || d.status === '缺卡' ? 'danger' : 'info'">
+              {{ d.status }}
+            </el-tag>
+            <span class="per-hours">{{ d.hours ? d.hours + ' 小时' : '' }}</span>
+          </div>
+        </div>
+      </div>
+    </el-drawer>
 
     <!-- 免考勤人员 -->
     <el-dialog v-model="exemptDlg" title="免考勤人员" width="560px" append-to-body>
@@ -268,6 +421,219 @@ async function loadRecords() {
   } finally {
     recLoading.value = false
   }
+}
+
+/* ---------------- 个人考勤 ---------------- */
+const personDlg = ref(false)
+const personName = ref('')
+const personSpan = ref('month')
+const personFrom = ref('')
+const personTo = ref('')
+const person = reactive({
+  summary: { avgHours: 0, attendDays: 0, shifts: 0, restDays: 0, late: 0, early: 0, miss: 0, absent: 0, outside: 0, leave: 0 },
+  days: []
+})
+
+const isoOf = (d) => d.getFullYear() + '-' +
+  String(d.getMonth() + 1).padStart(2, '0') + '-' +
+  String(d.getDate()).padStart(2, '0')
+
+function todayDate() {
+  const n = new Date()
+  return new Date(n.getFullYear(), n.getMonth(), n.getDate())
+}
+
+/** 当前选中的月份（YYYY-MM），周/月视图都在这个月里选 */
+const personMonth = ref(isoOf(new Date()).slice(0, 7))
+const personWeek = ref(1)
+
+/** 这个月按自然周（周一起）切分：第 1 周从 1 号所在的周一开始 */
+function weeksOfMonth(ym) {
+  const [y, m] = String(ym).split('-').map(Number)
+  const first = new Date(y, m - 1, 1)
+  const last = new Date(y, m, 0)
+  const mon = new Date(first)
+  mon.setDate(first.getDate() - ((first.getDay() + 6) % 7))
+  const out = []
+  let idx = 1
+  for (let d = new Date(mon); d <= last; d.setDate(d.getDate() + 7)) {
+    const s = new Date(d)
+    const e = new Date(d)
+    e.setDate(s.getDate() + 6)
+    const s2 = s < first ? first : s
+    const e2 = e > last ? last : e
+    out.push({
+      idx,
+      from: isoOf(s2),
+      to: isoOf(e2),
+      label: isoOf(s2).slice(5) + '~' + isoOf(e2).slice(5),
+      future: s2 > todayDate()
+    })
+    idx++
+  }
+  return out
+}
+
+const monthWeeks = computed(() => weeksOfMonth(personMonth.value))
+
+/** 最近 6 个月（含本月），未来不出现 */
+const recentMonths = computed(() => {
+  const now = todayDate()
+  const out = []
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
+    const ym = isoOf(d).slice(0, 7)
+    out.push({
+      value: ym,
+      label: (d.getMonth() + 1) + '月',
+      future: false
+    })
+  }
+  return out
+})
+
+function spanRange(span) {
+  const today = todayDate()
+  if (span === 'day') return [isoOf(today), isoOf(today)]
+  if (span === 'week') {
+    const w = monthWeeks.value.find((x) => x.idx === personWeek.value)
+    if (w) return [w.from, w.to]
+    return [isoOf(today), isoOf(today)]
+  }
+  const [y, m] = String(personMonth.value).split('-').map(Number)
+  return [isoOf(new Date(y, m - 1, 1)), isoOf(new Date(y, m, 0))]
+}
+
+function pickWeek(w) {
+  if (w.future) return
+  personWeek.value = w.idx
+  personFrom.value = w.from
+  personTo.value = w.to
+  loadPersonRange(w.from, w.to)
+}
+
+function pickMonth(m) {
+  personMonth.value = m.value
+  const [y, mo] = m.value.split('-').map(Number)
+  const f = isoOf(new Date(y, mo - 1, 1))
+  const t2 = isoOf(new Date(y, mo, 0))
+  // 月份切过去的同时，把周重置到该月第一周
+  personWeek.value = 1
+  personFrom.value = f
+  personTo.value = t2
+  loadPersonRange(f, t2)
+}
+
+async function openPerson(name, monthStr, span) {
+  personName.value = name
+  personDlg.value = true
+  if (span) {
+    personSpan.value = span
+  }
+  if (monthStr) {
+    personMonth.value = String(monthStr).slice(0, 7)
+    personSpan.value = 'month'
+  } else if (!personMonth.value) {
+    personMonth.value = isoOf(new Date()).slice(0, 7)
+  }
+  // 周：默认选中「当前这一周」
+  if (personSpan.value === 'week') {
+    const today = isoOf(todayDate())
+    const cur = monthWeeks.value.find((w) => today >= w.from && today <= w.to)
+    personWeek.value = cur ? cur.idx : 1
+  }
+  await loadPerson()
+}
+
+async function loadPersonRange(f, t2) {
+  try {
+    const r = await api.attendancePerson({ name: personName.value, from: f, to: t2 })
+    Object.assign(person.summary, r.summary || {})
+    person.days = r.days || []
+  } catch (e) {
+    ElMessage.error(e.message || '读取个人考勤失败')
+  }
+}
+
+/* ---------- 日视图：月历 ---------- */
+const personDate = ref(isoOf(new Date()))
+const dayStamp = ref('')
+
+const calYear = computed(() => Number(personDate.value.slice(0, 4)))
+const calMonth = computed(() => Number(personDate.value.slice(5, 7)))
+
+/** 当月日历格子（周日开头），带「有没有打卡」的小圆点 */
+const calCells = computed(() => {
+  const y = calYear.value
+  const m = calMonth.value
+  const first = new Date(y, m - 1, 1)
+  const last = new Date(y, m, 0)
+  const lead = first.getDay()                    // 周日=0
+  const todayStr = isoOf(todayDate())
+  const dotSet = new Set((person.days || []).filter((d) => d.punches && d.punches.length).map((d) => d.date))
+  const cells = []
+  for (let i = 0; i < lead; i++) cells.push({ day: null })
+  for (let d = 1; d <= last.getDate(); d++) {
+    const date = isoOf(new Date(y, m - 1, d))
+    cells.push({ day: d, date, isToday: date === todayStr, dot: dotSet.has(date) })
+  }
+  while (cells.length % 7 !== 0) cells.push({ day: null })
+  return cells
+})
+
+const dayDetail = computed(() => {
+  const d = (person.days || []).find((x) => x.date === personDate.value)
+  return d || { punches: [], punchCount: 0, spanHours: 0, overtime: 0, status: '' }
+})
+
+function punchResultText(r) {
+  if (r === 'Normal') return '正常'
+  if (r === 'Late') return '迟到'
+  if (r === 'SeriousLate') return '严重迟到'
+  if (r === 'Early') return '早退'
+  if (r === 'Absenteeism') return '旷工'
+  if (r === 'NotSigned') return '未打卡'
+  if (r === 'Outside') return '外勤'
+  return r
+}
+
+function pickDay(date) {
+  personDate.value = date
+  // 跨月时重新拉整个月，保证圆点和明细都对
+  if (date.slice(0, 7) !== personMonth.value) {
+    personMonth.value = date.slice(0, 7)
+    loadMonthForDay()
+  }
+}
+
+async function loadMonthForDay() {
+  const [y, m] = personMonth.value.split('-').map(Number)
+  const f = isoOf(new Date(y, m - 1, 1))
+  const t2 = isoOf(new Date(y, m, 0))
+  personFrom.value = f
+  personTo.value = t2
+  await loadPersonRange(f, t2)
+}
+
+function backToToday() {
+  personDate.value = isoOf(todayDate())
+  personMonth.value = personDate.value.slice(0, 7)
+  loadMonthForDay()
+}
+
+async function loadPerson() {
+  if (personSpan.value === 'day') {
+    // 日视图需要整月数据：画月历圆点 + 算当天明细
+    personDate.value = personDate.value || isoOf(todayDate())
+    personMonth.value = personDate.value.slice(0, 7)
+    dayStamp.value = new Date().toLocaleString('zh-CN', { hour12: false }).replace(/\//g, '-').slice(0, 16)
+    await loadMonthForDay()
+    return
+  }
+  const [f, t2] = spanRange(personSpan.value)
+  personFrom.value = f
+  personTo.value = t2
+  await loadPersonRange(f, t2)
 }
 
 function exportRecords() {
@@ -650,6 +1016,74 @@ onBeforeUnmount(() => {
   flex: none;
 }
 .rec-bar :deep(.el-range-input) { font-size: 12.5px; }
+.per-wrap { padding: 0 20px 20px; }
+.per-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.per-range { font-size: 12.5px; color: var(--brand-text-3); }
+.per-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+/* 日视图：月历 */
+.cal-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 4px 2px 12px; font-size: 13px;
+}
+.cal-back { color: var(--brand-text-3); font-size: 12.5px; cursor: pointer; }
+.cal-back:hover { color: var(--brand-primary); }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px 0; margin-bottom: 16px; }
+.cal-wd { text-align: center; font-size: 12px; color: var(--brand-text-3); padding-bottom: 8px; }
+.cal-cell {
+  position: relative; height: 42px; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; border-radius: 42px;
+  cursor: pointer; font-size: 13.5px;
+}
+.cal-cell.blank { cursor: default; }
+.cal-cell.today { background: var(--brand-primary); color: #fff; }
+.cal-cell.sel:not(.today) { background: var(--brand-soft, rgba(0,0,0,.06)); font-weight: 600; }
+.cal-day { line-height: 1; }
+.cal-dot {
+  width: 3px; height: 3px; border-radius: 50%; background: var(--brand-primary);
+  margin-top: 4px;
+}
+.cal-cell.today .cal-dot { background: #fff; }
+/* 当日汇总 */
+.day-sum { border-top: 1px solid var(--el-border-color-lighter); padding: 12px 0; }
+.ds-line { display: flex; gap: 10px; font-size: 12.5px; padding: 3px 0; }
+.ds-k { color: var(--brand-text-3); width: 62px; flex: none; }
+.ds-v { color: var(--brand-text); }
+/* 打卡流水 */
+.punch-list { padding: 4px 0 8px; }
+.punch-row { display: flex; gap: 10px; padding: 10px 0; }
+.punch-dot {
+  width: 7px; height: 7px; border-radius: 50%; background: var(--el-border-color);
+  margin-top: 7px; flex: none;
+}
+.punch-main { flex: 1; }
+.punch-title { display: flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--brand-text); }
+.punch-note { font-size: 12px; color: var(--brand-text-3); margin-top: 4px; }
+.punch-addr { font-size: 12px; color: var(--brand-text-3); margin-top: 3px; }
+.punch-empty { padding: 24px 0; text-align: center; color: var(--brand-text-3); font-size: 13px; }
+.day-foot { padding-top: 12px; font-size: 11.5px; color: var(--brand-text-3); }
+.per-chips .el-button { margin: 0; }
+.chip-sub { font-size: 11px; opacity: .7; margin-left: 3px; }
+.per-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+  margin-bottom: 16px;
+}
+.per-cell {
+  background: var(--hover-bg); border-radius: 8px;
+  padding: 12px 8px; text-align: center;
+}
+.per-cell b { display: block; font-size: 20px; color: var(--brand-text); font-variant-numeric: tabular-nums; }
+.per-cell span { font-size: 12px; color: var(--brand-text-3); }
+.per-cell.warn b { color: #E6A23C; }
+.per-cell.bad b { color: #C62828; }
+.per-list { border-top: 1px solid var(--el-border-color-lighter); }
+.per-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 2px; border-bottom: 1px solid var(--el-border-color-lighter);
+  font-size: 12.5px;
+}
+.per-date { width: 120px; color: var(--brand-text); }
+.per-time { flex: 1; color: var(--brand-text-3); font-variant-numeric: tabular-nums; }
+.per-hours { width: 70px; text-align: right; color: var(--brand-text-3); }
 .rec-sum { margin-left: auto; font-size: 12.5px; color: var(--brand-text-3); }
 .rec-sum b { color: var(--brand-text); font-variant-numeric: tabular-nums; }
 .rec-sum b.ok { color: #2E7D32; }

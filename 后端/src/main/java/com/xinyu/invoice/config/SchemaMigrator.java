@@ -206,6 +206,18 @@ public class SchemaMigrator implements ApplicationRunner {
             }
         }
 
+        // 打卡流水列（单独判断，老库也要补上）
+        try {
+            jdbc.queryForList("SELECT punches FROM attendance_daily LIMIT 1");
+        } catch (Exception e) {
+            try {
+                jdbc.execute("ALTER TABLE attendance_daily ADD COLUMN punches TEXT");
+                log.info("attendance_daily 已补 punches 列（打卡流水）");
+            } catch (Exception e2) {
+                log.warn("补 punches 列失败：" + e2.getMessage());
+            }
+        }
+
         // 钉钉账号绑定
         try {
             jdbc.queryForList("SELECT dingtalk_userid FROM users LIMIT 1");

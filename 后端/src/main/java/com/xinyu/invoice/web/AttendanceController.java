@@ -1,5 +1,6 @@
 package com.xinyu.invoice.web;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.xinyu.invoice.common.ApiException;
 import com.xinyu.invoice.service.AttendanceService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -14,6 +15,8 @@ import java.util.Map;
 /** 考勤看板（只看，不改钉钉数据） */
 @RestController
 public class AttendanceController extends BaseController {
+
+    private final com.fasterxml.jackson.databind.ObjectMapper json = new com.fasterxml.jackson.databind.ObjectMapper();
 
     private final AttendanceService attendance;
 
@@ -267,6 +270,231 @@ public class AttendanceController extends BaseController {
         out.put("ok", true);
         out.put("from", from);
         out.put("to", to);
+        return out;
+    }
+
+    /** 默认班次（钉钉「固定上下班 默认班次 08:30-17:00」） */
+    private static final String SHIFT_START = "08:30";
+    private static final String SHIFT_END = "17:00";
+    private static final double SHIFT_HOURS = 8.5;
+
+    /** 个人考勤：某个人在某个时间段（日/周/月）的统计和明细 */
+    @GetMapping("/api/attendance/person")
+    public Map<String, Object> person(@RequestParam String name,
+                                      @RequestParam(required = false) String from,
+                                      @RequestParam(required = false) String to,
+                                      HttpServletRequest req) {
+        requirePerm(req, "attendance");
+        java.time.LocalDate today = java.time.LocalDate.now();
+        String f = (from == null || from.isBlank()) ? today.toString() : from;
+        String t2 = (to == null || to.isBlank()) ? today.toString() : to;
+        java.time.LocalDate d0 = java.time.LocalDate.parse(f);
+        java.time.LocalDate d1 = java.time.LocalDate.parse(t2);
+        if (d1.isAfter(today)) {
+            d1 = today;          // 未来的日子不算旷工
+        }
+
+        java.util.List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT * FROM attendance_daily WHERE name = ? AND work_date BETWEEN ? AND ?"
+                        + " ORDER BY work_date", name, f, t2);
+        Map<String, Map<String, Object>> byDate = new java.util.HashMap<>();
+        for (Map<String, Object> r : rows) {
+            byDate.put(str(r.get("work_date")), r);
+        }
+
+        // 这个人第一次打卡是哪天；比这更早的日子算「未入职」，不参与任何统计
+        String firstPunch = null;
+        for (Map<String, Object> r : jdbc.queryForList(
+                "SELECT MIN(work_date) AS d FROM attendance_daily"
+                        + " WHERE name = ? AND on_duty IS NOT NULL AND on_duty <> ''", name)) {
+            firstPunch = r.get("d") == null ? null : str(r.get("d"));
+        }
+        if (firstPunch == null || firstPunch.isEmpty()) {
+            firstPunch = "9999-12-31";
+        }
+
+        int attendDays = 0, shifts = 0, lateN = 0, earlyN = 0, missN = 0,
+                absentN = 0, outsideN = 0, leaveN = 0, restN = 0;
+        double hoursSum = 0;
+        int hoursN = 0;
+        java.util.List<Map<String, Object>> days = new java.util.ArrayList<>();
+
+        for (java.time.LocalDate d = d0; !d.isAfter(d1); d = d.plusDays(1)) {
+            String key = d.toString();
+            Map<String, Object> r = byDate.get(key);
+            boolean workday = calendar.isWorkday(d);
+            String on = r == null ? "" : str(r.get("on_duty"));
+            String off = r == null ? "" : str(r.get("off_duty"));
+            String onRes = r == null ? "" : str(r.get("on_result"));
+            String offRes = r == null ? "" : str(r.get("off_result"));
+            boolean leave = r != null && num(r.get("has_leave")) > 0;
+
+            String status;
+            double hours = 0;
+            if (key.compareTo(firstPunch) < 0) {
+                // 入职（或首次打卡）之前：不算旷工、不算缺卡
+                Map<String, Object> one = new LinkedHashMap<>();
+                one.put("date", key);
+                one.put("weekday", weekdayOf(key));
+                one.put("on_duty", "");
+                one.put("off_duty", "");
+                one.put("on_time", "");
+                one.put("off_time", "");
+                one.put("address", "");
+                one.put("status", workday ? "未入职" : "休息");
+                one.put("hours", 0);
+                one.put("note", "");
+                one.put("punches", new java.util.ArrayList<>());
+                one.put("punchCount", 0);
+                one.put("spanHours", 0);
+                one.put("overtime", 0);
+                one.put("shift", SHIFT_START + "-" + SHIFT_END);
+                if (!workday) {
+                    restN++;
+                }
+                days.add(one);
+                continue;
+            }
+            if (leave) {
+                status = "请假";
+                leaveN++;
+            } else if (!workday) {
+                if (on.isEmpty() && off.isEmpty()) {
+                    status = "休息";
+                    restN++;
+                } else {
+                    status = "加班";
+                    attendDays++;
+                    shifts++;
+                }
+            } else if (d.equals(today) && !on.isEmpty()) {
+                status = "进行中";
+                attendDays++;
+                shifts++;
+            } else if (d.equals(today) && on.isEmpty()) {
+                status = "待打卡";
+            } else if (on.isEmpty() && off.isEmpty()) {
+                status = "旷工";
+                absentN++;
+            } else if (on.isEmpty() || off.isEmpty()) {
+                status = "缺卡";
+                missN++;
+            } else {
+                status = "正常";
+                attendDays++;
+                shifts++;
+            }
+            if (onRes.contains("Late")) {
+                lateN++;
+            }
+            if (offRes.contains("Early")) {
+                earlyN++;
+            }
+            if (onRes.contains("Outside") || offRes.contains("Outside")) {
+                outsideN++;
+            }
+            if (!on.isEmpty() && !off.isEmpty()) {
+                try {
+                    java.time.LocalDateTime a = java.time.LocalDateTime.parse(on.replace(' ', 'T'));
+                    java.time.LocalDateTime b = java.time.LocalDateTime.parse(off.replace(' ', 'T'));
+                    hours = java.time.Duration.between(a, b).toMinutes() / 60.0;
+                    if (hours > 0 && hours < 24) {
+                        hoursSum += hours;
+                        hoursN++;
+                    }
+                } catch (Exception ignored) {
+                    /* 时间格式异常就跳过 */
+                }
+            }
+
+            Map<String, Object> one = new LinkedHashMap<>();
+            one.put("date", key);
+            one.put("weekday", weekdayOf(key));
+            one.put("on_duty", on);
+            one.put("off_duty", off);
+            one.put("on_time", timePart(on));
+            one.put("off_time", timePart(off));
+            one.put("address", r == null ? "" : str(r.get("address")));
+            one.put("status", status);
+            one.put("hours", Math.round(hours * 100) / 100.0);
+            one.put("note", r == null ? "" : str(r.get("approval_note")));
+
+            // 打卡流水（钉钉的原始记录）
+            java.util.List<Map<String, Object>> punches = new java.util.ArrayList<>();
+            String raw = r == null ? "" : str(r.get("punches"));
+            if (!raw.isEmpty() && raw.startsWith("[")) {
+                try {
+                    for (JsonNode p : json.readTree(raw)) {
+                        Map<String, Object> pp = new LinkedHashMap<>();
+                        pp.put("type", p.path("type").asText(""));
+                        pp.put("time", p.path("time").asText(""));
+                        pp.put("result", p.path("result").asText(""));
+                        pp.put("address", p.path("address").asText(""));
+                        pp.put("base", p.path("base").asText(""));
+                        punches.add(pp);
+                    }
+                } catch (Exception ignored) {
+                    /* 流水解析失败就当没有 */
+                }
+            }
+            // 只有一条上下班卡时，用上下班补一条，保证界面有内容
+            if (punches.isEmpty()) {
+                if (!on.isEmpty()) {
+                    Map<String, Object> pp = new LinkedHashMap<>();
+                    pp.put("type", "上班");
+                    pp.put("time", on);
+                    pp.put("result", onRes);
+                    pp.put("address", r == null ? "" : str(r.get("address")));
+                    punches.add(pp);
+                }
+                if (!off.isEmpty()) {
+                    Map<String, Object> pp = new LinkedHashMap<>();
+                    pp.put("type", "下班");
+                    pp.put("time", off);
+                    pp.put("result", offRes);
+                    pp.put("address", r == null ? "" : str(r.get("address")));
+                    punches.add(pp);
+                }
+            }
+            one.put("punches", punches);
+
+            // 出勤统计：打卡次数 / 在岗时长 / 加班
+            one.put("punchCount", punches.size());
+            double span = 0, overtime = 0;
+            if (!on.isEmpty() && !off.isEmpty()) {
+                span = hours;
+                overtime = Math.max(0, Math.round((hours - SHIFT_HOURS) * 100) / 100.0);
+            }
+            one.put("spanHours", Math.round(span * 100) / 100.0);
+            one.put("overtime", overtime);
+            one.put("shift", SHIFT_START + "-" + SHIFT_END);
+            days.add(one);
+        }
+
+        Map<String, Object> sum = new LinkedHashMap<>();
+        sum.put("attendDays", attendDays);
+        sum.put("shifts", shifts);
+        sum.put("avgHours", hoursN == 0 ? 0 : Math.round(hoursSum / hoursN * 100) / 100.0);
+        sum.put("restDays", restN);
+        sum.put("late", lateN);
+        sum.put("early", earlyN);
+        sum.put("miss", missN);
+        sum.put("absent", absentN);
+        sum.put("outside", outsideN);
+        sum.put("leave", leaveN);
+        double overtimeSum = 0;
+        for (Map<String, Object> d : days) {
+            overtimeSum += ((Number) d.get("overtime")).doubleValue();
+        }
+        sum.put("overtime", Math.round(overtimeSum * 100) / 100.0);
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ok", true);
+        out.put("name", name);
+        out.put("from", f);
+        out.put("to", t2);
+        out.put("summary", sum);
+        out.put("days", days);
         return out;
     }
 

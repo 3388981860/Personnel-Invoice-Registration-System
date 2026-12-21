@@ -216,13 +216,33 @@ public java.util.Set<String> exemptIds() {
                 address = addr;
             }
         }
+        // 打卡流水（一天可能有好几条：上班、重复打卡、下班…）
+        java.util.List<Map<String, Object>> punches = new java.util.ArrayList<>();
+        for (JsonNode a : result.path("attendance_result_list")) {
+            Map<String, Object> p = new java.util.LinkedHashMap<>();
+            String type = a.path("check_type").asText("");
+            p.put("type", "OnDuty".equals(type) ? "上班" : "OffDuty".equals(type) ? "下班" : type);
+            p.put("time", a.path("user_check_time").asText(""));
+            p.put("result", a.path("time_result").asText(""));
+            p.put("address", a.path("user_address").asText(""));
+            p.put("base", a.path("base_check_time").asText(""));
+            punches.add(p);
+        }
+        punches.sort(java.util.Comparator.comparing(x -> str(x.get("time"))));
+        String punchesJson;
+        try {
+            punchesJson = json.writeValueAsString(punches);
+        } catch (Exception e) {
+            punchesJson = "[]";
+        }
+
         int[] kinds = approvalKinds(result.path("approve_list"));
         jdbc.update("INSERT OR REPLACE INTO attendance_daily"
                         + " (work_date, dt_userid, name, on_duty, off_duty, on_result,"
-                        + "  off_result, address, has_leave, has_fix, approval_note, updated_at)"
-                        + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                        + "  off_result, address, has_leave, has_fix, approval_note, punches, updated_at)"
+                        + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 day, dtUserId, name, onDuty, offDuty, onResult, offResult, address,
-                kinds[0], kinds[1], approvalNote(result.path("approve_list")), now);
+                kinds[0], kinds[1], approvalNote(result.path("approve_list")), punchesJson, now);
     }
 
     /**
