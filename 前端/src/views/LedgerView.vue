@@ -108,7 +108,6 @@
         :row-class-name="rowClass"
         :row-style="rowStyle"
         @selection-change="onSelect"
-        @select="onRowSelect"
         @row-click="onTableRowClick"
         max-height="calc(100vh - 258px)"
                 :fit="false" ref="colTableRef" @header-dragend="onColDrag">
@@ -116,6 +115,12 @@
         <el-table-column label="报销单号" :width="w('报销单号', 176)">
           <template #default="{ row }">
             <template v-if="row.__group">
+              <el-checkbox
+                class="grp-check"
+                :model-value="isGroupChecked(row)"
+                @change="toggleGroupAll(row)"
+                @click.stop
+              />
               <span class="grp-arrow" :class="{ open: expanded[row.__key] }">
                 <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true">
                   <path d="M4 2.5 L8 6 L4 9.5" fill="none" stroke="currentColor"
@@ -557,70 +562,40 @@ async function reload() {
   }
 }
 
-function onSelect(list) {
-  // 组行本身不算「选中的发票」，只统计真正的发票行
-  const invs = list.filter((r) => !r.__group)
-  selection.value = invs
-  // 勾完之后，让报销单行的框跟着它的发票走（全选才勾上）
-  queueSyncGroups(invs)
-}
-
-let syncing = false
 let syncTimer = null
 
-/** 等选项落定后再同步组行状态，避免和 Element 内部更新打架 */
-function queueSyncGroups(invs) {
+/** 发票行的勾选变化：同步 selection 即可（组行的框是自己画的，会跟着算） */
+function onSelect(list) {
+  selection.value = list.filter((r) => !r.__group)
   clearTimeout(syncTimer)
-  syncTimer = setTimeout(() => syncGroups(invs), 30)
-}
-
-/**
- * 报销单行 = 它下面所有发票的「全选」指示：
- * 全部选中 → 勾上；否则取消（部分选中时不勾，Element 没法给行级 indeterminate）。
- */
-function syncGroups(invs) {
-  if (syncing) return
-  const picked = new Set((invs || selection.value).map((r) => r.id))
-  syncing = true
-  try {
+  syncTimer = setTimeout(() => {
+    // 处理完后把组行从 Element 的选中列表里摘掉，避免它多显示一个勾
     for (const g of groups.value) {
-      if (!g.invoices.length) continue
-      const all = g.invoices.every((inv) => picked.has(inv.id))
-      tableRef.value?.toggleRowSelection(g, all)
+      tableRef.value?.toggleRowSelection(g, false)
     }
-  } finally {
-    setTimeout(() => { syncing = false }, 40)
-  }
+  }, 30)
 }
 
-/**
- * 点报销单行的勾选框 = 展开这一单并全选里面的发票。
- * 收起时子行不在表格数据里，所以要先把组展开再逐个勾。
- */
-async function onRowSelect(list, row) {
-  if (!row || !row.__group || syncing) return
-  const checked = [].concat(list || []).some((r) => r && r.__key === row.__key)
-  syncing = true
-  try {
-    if (checked) {
-      expanded[row.__key] = true
-      await nextTick()
-      await nextTick()
-      const g = groups.value.find((x) => x.__key === row.__key)
-      for (const inv of (g ? g.invoices : [])) {
-        tableRef.value?.toggleRowSelection(inv, true)
-      }
-    } else {
-      const g = groups.value.find((x) => x.__key === row.__key)
-      for (const inv of (g ? g.invoices : [])) {
-        tableRef.value?.toggleRowSelection(inv, false)
-      }
-    }
-  } finally {
-    setTimeout(() => {
-      syncing = false
-      syncGroups()
-    }, 40)
+/** 这一单的发票是不是全选中了（决定组行复选框的状态） */
+function isGroupChecked(row) {
+  const g = groups.value.find((x) => x.__key === row.__key)
+  if (!g || !g.invoices.length) return false
+  const picked = new Set(selection.value.map((r) => r.id))
+  return g.invoices.every((inv) => picked.has(inv.id))
+}
+
+/** 点组行复选框：没全选就展开全选，已全选就全部取消 */
+async function toggleGroupAll(row) {
+  const g = groups.value.find((x) => x.__key === row.__key)
+  if (!g) return
+  const want = !isGroupChecked(row)
+  if (want) {
+    expanded[row.__key] = true
+    await nextTick()
+    await nextTick()
+  }
+  for (const inv of g.invoices) {
+    tableRef.value?.toggleRowSelection(inv, want)
   }
 }
 
@@ -952,6 +927,18 @@ onMounted(reload)
 /* 归集行 */
 :deep(.grp-row) {
   font-weight: 600;
+}
+/* 组行的复选框画在报销单号那一格，选择列的原生框隐藏 */
+:deep(.grp-row td:first-child .el-checkbox) { display: none; }
+/* 把组行的勾选框移到选择列的位置，和其它行的框对齐 */
+:deep(.grp-row > td:nth-child(2)) { position: relative; }
+:deep(.grp-row > td:nth-child(2) .cell) { overflow: visible; }
+.grp-check {
+  position: absolute;
+  left: -34px;
+  top: 50%;
+  transform: translateY(-50%);
+  margin: 0;
 }
 /* 展开时才显示左侧色条：只有组行一根，不会被行分隔线切断 */
 :deep(.grp-open > td:first-child) {

@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>流程配置 · 草图</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font: 13px/1.6 "Microsoft YaHei", system-ui, sans-serif;
+    background: #F5F7FA; color: #1F2937;
+  }
+  .wrap { width: 1660px; margin: 0 auto; padding: 24px; }
+  .screen { margin-bottom: 40px; }
+  .screen-title {
+    font-size: 12px; color: #6B7280; letter-spacing: 1px;
+    margin-bottom: 10px; text-transform: uppercase;
+  }
+
+  /* 顶栏 + 面板，模仿现有界面 */
+  .frame { background: #fff; border: 1px solid #E5E9F0; border-radius: 8px; overflow: hidden; }
+  .hd {
+    display: flex; align-items: center; gap: 12px;
+    padding: 14px 18px; border-bottom: 1px solid #EEF1F5;
+  }
+  .hd b { font-size: 15px; color: #1B4F8C; }
+  .hd .sub { font-size: 12px; color: #6B7280; }
+  .hd .right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+
+  .btn {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 6px 13px; border-radius: 5px; font-size: 12.5px;
+    border: 1px solid #D8DEE9; background: #fff; color: #374151; cursor: default;
+  }
+  .btn.primary { background: #1B4F8C; border-color: #1B4F8C; color: #fff; }
+  .btn.ghost { border-color: transparent; color: #1B4F8C; }
+  .btn.danger { color: #C62828; border-color: #F0C9C9; }
+
+  .body { display: flex; min-height: 420px; }
+
+  /* 左侧流程列表 */
+  .side {
+    width: 250px; flex: none; border-right: 1px solid #EEF1F5;
+    padding: 12px 10px; background: #FAFBFD;
+  }
+  .side-label { font-size: 11.5px; color: #9AA6B6; padding: 4px 10px 8px; }
+  .def {
+    padding: 10px 12px; border-radius: 6px; cursor: default;
+    margin-bottom: 4px; border: 1px solid transparent;
+  }
+  .def:hover { background: #F0F4FA; }
+  .def.on { background: #E3F0FB; border-color: #B8D4F0; }
+  .def .name { font-size: 13px; color: #1F2937; display: flex; align-items: center; gap: 6px; }
+  .def.on .name { color: #1B4F8C; font-weight: 600; }
+  .def .meta { font-size: 11.5px; color: #9AA6B6; margin-top: 2px; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: #2E7D32; flex: none; }
+  .dot.off { background: #BFC6D0; }
+
+  /* 右侧编辑区 */
+  .main { flex: 1; padding: 18px 22px 24px; min-width: 0; }
+  .main-hd { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+  .main-hd h3 { font-size: 15px; font-weight: 600; }
+  .pill {
+    font-size: 11.5px; padding: 2px 8px; border-radius: 10px;
+    background: #E8F5E9; color: #2E7D32;
+  }
+  .pill.gray { background: #F1F3F5; color: #6B7280; }
+
+  /* 节点卡片 */
+  .node {
+    display: flex; gap: 14px; align-items: flex-start;
+    padding: 14px 16px; border: 1px solid #E5E9F0; border-radius: 8px;
+    margin-bottom: 10px; background: #fff; position: relative;
+  }
+  .node:hover { border-color: #B9CDE8; box-shadow: 0 2px 10px rgba(27,79,140,.06); }
+  .seq {
+    width: 26px; height: 26px; flex: none; border-radius: 50%;
+    background: #1B4F8C; color: #fff; font-size: 12.5px; font-weight: 600;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .node.skipped .seq { background: #BFC6D0; }
+  .node-main { flex: 1; min-width: 0; }
+  .node-name { font-size: 13.5px; font-weight: 600; color: #1F2937; display: flex; align-items: center; gap: 8px; }
+  .tag {
+    font-size: 11px; padding: 1px 7px; border-radius: 3px;
+    background: #EEF4FF; color: #1B4F8C; font-weight: 400;
+  }
+  .tag.warn { background: #FFF4E5; color: #B26A00; }
+  .tag.gray { background: #F1F3F5; color: #6B7280; }
+  .tag.green { background: #E8F5E9; color: #2E7D32; }
+  .node-meta {
+    display: flex; gap: 18px; flex-wrap: wrap;
+    margin-top: 6px; font-size: 12px; color: #6B7280;
+  }
+  .node-meta b { color: #374151; font-weight: 500; }
+  .node-ops { flex: none; display: flex; gap: 6px; align-items: center; opacity: .55; }
+  .node:hover .node-ops { opacity: 1; }
+  .ico-btn {
+    width: 26px; height: 26px; border: 1px solid #E5E9F0; border-radius: 5px;
+    background: #fff; color: #6B7280; font-size: 12px;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  .add-node {
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 12px; border: 1px dashed #C7D3E3; border-radius: 8px;
+    color: #1B4F8C; font-size: 12.5px; background: #FAFCFF;
+  }
+
+  /* 条件提示 */
+  .cond-note {
+    margin-top: 14px; padding: 10px 14px; border-radius: 6px;
+    background: #FFF9E8; border: 1px solid #F2E2BB;
+    font-size: 12px; color: #8A6D3B; line-height: 1.7;
+  }
+
+  /* 添加节点弹窗 */
+  .modal {
+    width: 620px; margin: 0 auto; background: #fff;
+    border: 1px solid #E5E9F0; border-radius: 10px; overflow: hidden;
+    box-shadow: 0 8px 30px rgba(0,0,0,.08);
+  }
+  .modal-hd {
+    padding: 14px 20px; border-bottom: 1px solid #EEF1F5;
+    font-size: 14px; font-weight: 600;
+  }
+  .modal-bd { padding: 18px 20px; }
+  .row { display: flex; gap: 16px; margin-bottom: 16px; }
+  .field { flex: 1; }
+  .field label { display: block; font-size: 12px; color: #6B7280; margin-bottom: 6px; }
+  .input {
+    height: 32px; border: 1px solid #D8DEE9; border-radius: 5px;
+    display: flex; align-items: center; padding: 0 10px;
+    font-size: 12.5px; color: #374151; background: #fff;
+  }
+  .input.ph { color: #A7B0BC; }
+  .input .caret { margin-left: auto; color: #A7B0BC; font-size: 10px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip {
+    padding: 3px 10px; border-radius: 12px; font-size: 12px;
+    border: 1px solid #D8DEE9; color: #4B5563; background: #fff;
+  }
+  .chip.on { background: #1B4F8C; border-color: #1B4F8C; color: #fff; }
+  .modal-ft {
+    padding: 12px 20px; border-top: 1px solid #EEF1F5;
+    display: flex; justify-content: flex-end; gap: 8px; background: #FAFBFD;
+  }
+
+  /* 流程预览 */
+  .flow { display: flex; align-items: center; gap: 0; padding: 22px 10px; flex-wrap: wrap; }
+  .step {
+    border: 1.5px solid #B9CDE8; border-radius: 8px; padding: 9px 16px;
+    background: #fff; font-size: 12.5px; text-align: center; min-width: 104px;
+  }
+  .step b { display: block; font-size: 12.5px; color: #1F2937; }
+  .step span { font-size: 11px; color: #9AA6B6; }
+  .step.start { border-color: #2E7D32; background: #F5FBF5; }
+  .step.end { border-color: #BFC6D0; background: #FAFBFD; }
+  .arrow { width: 34px; height: 1.5px; background: #C7D3E3; position: relative; flex: none; }
+  .arrow::after {
+    content: ''; position: absolute; right: 0; top: -3px;
+    border-left: 6px solid #C7D3E3; border-top: 4px solid transparent; border-bottom: 4px solid transparent;
+  }
+  .branch { font-size: 11px; color: #B26A00; margin-left: 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ============ 屏幕 1：流程列表 + 节点编辑 ============ -->
+  <div class="screen">
+    <div class="screen-title">屏幕 1 · 流程配置（管理员）</div>
+    <div class="frame">
+      <div class="hd">
+        <b>流程配置</b>
+        <span class="sub">管理员可调整审批顺序、审批人和条件，改完立即生效</span>
+        <div class="right">
+          <span class="btn">查看运行中 3</span>
+          <span class="btn primary">+ 新建流程</span>
+        </div>
+      </div>
+
+      <div class="body">
+        <div class="side">
+          <div class="side-label">流程列表</div>
+
+          <div class="def on">
+            <div class="name"><i class="dot"></i>报销单审批</div>
+            <div class="meta">3 个节点 · v1 · 启用中</div>
+          </div>
+          <div class="def">
+            <div class="name"><i class="dot"></i>开票申请审批</div>
+            <div class="meta">2 个节点 · v1 · 启用中</div>
+          </div>
+          <div class="def">
+            <div class="name"><i class="dot off"></i>合同审批</div>
+            <div class="meta">未配置</div>
+          </div>
+          <div class="def">
+            <div class="name"><i class="dot off"></i>用印申请</div>
+            <div class="meta">走钉钉审批</div>
+          </div>
+        </div>
+
+        <div class="main">
+          <div class="main-hd">
+            <h3>报销单审批</h3>
+            <span class="pill">启用中</span>
+            <span class="pill gray">v1</span>
+            <div style="margin-left:auto;display:flex;gap:8px">
+              <span class="btn">停用</span>
+              <span class="btn primary">保存</span>
+            </div>
+          </div>
+
+          <!-- 节点 1 -->
+          <div class="node">
+            <div class="seq">1</div>
+            <div class="node-main">
+              <div class="node-name">
+                部门主管审核
+                <span class="tag">或签</span>
+              </div>
+              <div class="node-meta">
+                <span>审批人：<b>提交人所在部门的主管</b></span>
+                <span>超时提醒：<b>24 小时</b></span>
+              </div>
+            </div>
+            <div class="node-ops">
+              <span class="ico-btn">↑</span><span class="ico-btn">↓</span><span class="ico-btn">✕</span>
+            </div>
+          </div>
+
+          <!-- 节点 2 -->
+          <div class="node">
+            <div class="seq">2</div>
+            <div class="node-main">
+              <div class="node-name">
+                财务审核
+                <span class="tag">或签</span>
+                <span class="tag gray">不能审自己提交的单</span>
+              </div>
+              <div class="node-meta">
+                <span>审批人：<b>有「审核报销单」权限的人</b>（2 人）</span>
+                <span>超时提醒：<b>24 小时</b></span>
+              </div>
+            </div>
+            <div class="node-ops">
+              <span class="ico-btn">↑</span><span class="ico-btn">↓</span><span class="ico-btn">✕</span>
+            </div>
+          </div>
+
+          <!-- 节点 3 -->
+          <div class="node">
+            <div class="seq">3</div>
+            <div class="node-main">
+              <div class="node-name">
+                总经理审批
+                <span class="tag">或签</span>
+                <span class="tag warn">金额 &gt; 5000 才执行</span>
+              </div>
+              <div class="node-meta">
+                <span>审批人：<b>管理员</b>（2 人）</span>
+                <span>条件：<b>金额 &gt; 5,000</b></span>
+              </div>
+            </div>
+            <div class="node-ops">
+              <span class="ico-btn">↑</span><span class="ico-btn">↓</span><span class="ico-btn">✕</span>
+            </div>
+          </div>
+
+          <div class="add-node">+ 添加节点</div>
+
+          <div class="cond-note">
+            <b>流程会这样走：</b>
+            金额 ≤ 5,000 时依次经过节点 1 → 2，跳过节点 3；
+            金额 &gt; 5,000 时经过 1 → 2 → 3。
+            提交人自己不会被分到任务。
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 屏幕 2：添加节点 ============ -->
+  <div class="screen">
+    <div class="screen-title">屏幕 2 · 添加 / 编辑节点</div>
+    <div class="modal">
+      <div class="modal-hd">添加节点</div>
+      <div class="modal-bd">
+        <div class="row">
+          <div class="field">
+            <label>节点名称</label>
+            <div class="input">财务审核</div>
+          </div>
+          <div class="field" style="flex:0 0 190px">
+            <label>节点类型</label>
+            <div class="input">审批 <span class="caret">▾</span></div>
+          </div>
+        </div>
+
+        <div class="field" style="margin-bottom:16px">
+          <label>谁来审批</label>
+          <div class="chips" style="margin-bottom:8px">
+            <span class="chip">指定人</span>
+            <span class="chip on">按权限</span>
+            <span class="chip">按角色</span>
+            <span class="chip">提交人部门主管</span>
+            <span class="chip">提交人自己</span>
+            <span class="chip">固定岗（财务）</span>
+          </div>
+          <div class="input">审核报销单（review）· 当前 2 人：李洪兵、sxy</div>
+        </div>
+
+        <div class="row">
+          <div class="field">
+            <label>会签方式</label>
+            <div class="chips">
+              <span class="chip on">或签（任一人通过）</span>
+              <span class="chip">会签（全部通过）</span>
+            </div>
+          </div>
+          <div class="field" style="flex:0 0 150px">
+            <label>超时提醒</label>
+            <div class="input">24 小时 <span class="caret">▾</span></div>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="field">
+            <label>执行条件（金额）</label>
+            <div style="display:flex;gap:8px;align-items:center">
+              <div class="input ph" style="flex:1">不填 = 不限制</div>
+              <span style="color:#9AA6B6">~</span>
+              <div class="input ph" style="flex:1">5,000 以上才执行</div>
+            </div>
+          </div>
+          <div class="field" style="flex:0 0 220px">
+            <label>限定部门</label>
+            <div class="input ph">不限 <span class="caret">▾</span></div>
+          </div>
+        </div>
+
+        <div class="cond-note" style="margin-top:0">
+          系统会自动跳过「提交人自己」——避免自己审自己。
+        </div>
+      </div>
+      <div class="modal-ft">
+        <span class="btn">取消</span>
+        <span class="btn primary">保存节点</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 屏幕 3：流程预览 ============ -->
+  <div class="screen">
+    <div class="screen-title">屏幕 3 · 流程预览（配完点「预览」）</div>
+    <div class="frame">
+      <div class="hd">
+        <b>报销单审批 · 预览</b>
+        <span class="sub">按你现在的配置，一张 8,000 元的报销单会这样走</span>
+      </div>
+      <div class="flow">
+        <div class="step start"><b>提交</b><span>王潘亮</span></div>
+        <div class="arrow"></div>
+        <div class="step"><b>部门主管</b><span>按部门自动匹配</span></div>
+        <div class="arrow"></div>
+        <div class="step"><b>财务审核</b><span>2 人 · 或签</span></div>
+        <div class="arrow"></div>
+        <div class="step"><b>总经理</b><span>金额 &gt; 5000<span class="branch">◀ 条件</span></span></div>
+        <div class="arrow"></div>
+        <div class="step end"><b>完成</b><span>回写单据状态</span></div>
+      </div>
+      <div style="padding:0 22px 18px;font-size:12px;color:#6B7280">
+        任意一步驳回 → 整单退回提交人，并通知；撤回仅限第一个节点尚未处理时。
+      </div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>
