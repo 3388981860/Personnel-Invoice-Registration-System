@@ -1,12 +1,13 @@
 <template>
-  <div>
+  <div class="fill-page">
     <div class="panel">
       <div class="panel-hd">
         <el-radio-group v-model="tab" size="small" style="margin-right:12px">
           <el-radio-button value="today">今日</el-radio-button>
           <el-radio-button value="month">月度</el-radio-button>
+          <el-radio-button value="records">打卡明细</el-radio-button>
         </el-radio-group>
-        <span>{{ tab === 'today' ? '今日考勤' : '月度统计' }}</span>
+        <span>{{ tab === 'today' ? '今日考勤' : tab === 'month' ? '月度统计' : '打卡明细' }}</span>
         <span class="sub">{{ data.date }} {{ data.weekday }}
           <span v-if="data.weekend" class="rest-tag">休息日</span>
         </span>
@@ -33,7 +34,7 @@
       </el-row>
 
       <el-table :data="data.rows" v-loading="loading" size="small"
-                max-height="calc(100vh - 330px)"
+                class="att-table"
                 empty-text="还没有打卡数据，点右上角「刷新」">
         <el-table-column prop="name" label="姓名" width="120" />
         <el-table-column label="上班打卡" width="170">
@@ -64,7 +65,7 @@
       </template>
 
       <!-- 月度统计 -->
-      <template v-else>
+      <template v-else-if="tab === 'month'">
         <div class="month-bar">
           <el-date-picker v-model="month" type="month" value-format="YYYY-MM"
                           :clearable="false" style="width:140px" @change="loadMonth" />
@@ -82,7 +83,7 @@
         </div>
 
         <el-table :data="monthData.rows" v-loading="monthLoading" size="small"
-                  max-height="calc(100vh - 330px)"
+                  class="att-table"
                   empty-text="这个月还没有数据，点「同步本月数据」">
           <el-table-column prop="name" label="姓名" min-width="140" />
           <el-table-column prop="attended" label="出勤" min-width="100" align="center" />
@@ -102,6 +103,67 @@
           <el-table-column label="出勤率" min-width="110" align="center">
             <template #default="{ row }">
               <span :class="{ 'bad': row.rate < 80 }">{{ row.rate }}%</span>
+            </template>
+          </el-table-column>
+        </el-table>
+      </template>
+
+      <!-- 打卡明细 -->
+      <template v-if="tab === 'records'">
+        <div class="rec-bar">
+          <el-select v-model="recName" placeholder="全部人员" clearable filterable
+                     size="small" style="width:150px" @change="loadRecords">
+            <el-option v-for="n in recNames" :key="n" :label="n" :value="n" />
+          </el-select>
+          <el-date-picker
+            v-model="recRange" type="daterange" size="small"
+            value-format="YYYY-MM-DD" start-placeholder="开始日期" end-placeholder="结束日期"
+            style="width:230px;flex:none" @change="loadRecords"
+          />
+          <el-checkbox v-model="recShowRest" size="small" @change="loadRecords">显示休息日</el-checkbox>
+          <el-button size="small" @click="loadRecords">查询</el-button>
+          <el-button size="small" type="primary" plain @click="exportRecords">导出 Excel</el-button>
+          <span class="rec-sum">
+            共 <b>{{ recSummary.total }}</b> 条 ·
+            正常 <b class="ok">{{ recSummary.normal }}</b> ·
+            迟到 <b class="warn">{{ recSummary.late }}</b> ·
+            缺卡 <b class="bad">{{ recSummary.absent }}</b> ·
+            请假 <b>{{ recSummary.leave }}</b>
+          </span>
+        </div>
+        <el-table :data="recRows" v-loading="recLoading" size="small" border stripe
+                  class="att-table" empty-text="这个时间段没有记录">
+          <el-table-column prop="work_date" label="日期" width="120" />
+          <el-table-column prop="weekday" label="星期" width="80" align="center" />
+          <el-table-column prop="name" label="姓名" width="100" />
+          <el-table-column label="上班打卡" width="120">
+            <template #default="{ row }">
+              <span class="mono">{{ row.on_time || '—' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="下班打卡" width="120">
+            <template #default="{ row }">
+              <span class="mono">{{ row.off_time || '—' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="状态" width="90" align="center">
+            <template #default="{ row }">
+              <el-tag size="small" :type="row.status === 'normal' ? 'success'
+                : row.status === 'late' ? 'warning'
+                : row.status === 'absent' ? 'danger'
+                : row.status === 'leave' ? 'primary' : 'info'">
+                {{ row.status_text }}
+              </el-tag>
+              <el-tag v-if="row.approval_note && row.approval_note !== row.status_text"
+                      size="small" type="info" effect="plain" style="margin-left:4px">
+                {{ row.approval_note }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="打卡地点" min-width="260" show-overflow-tooltip>
+            <template #default="{ row }">
+              <span v-if="row.address">{{ row.address }}</span>
+              <span v-else class="text-muted">—</span>
             </template>
           </el-table-column>
         </el-table>
@@ -178,6 +240,50 @@ import { api } from '../api'
 import { Solar } from 'lunar-javascript'
 
 const tab = ref('today')
+
+/* ---------------- 打卡明细 ---------------- */
+const recRows = ref([])
+const recNames = ref([])
+const recLoading = ref(false)
+const recName = ref('')
+const recShowRest = ref(false)      // 默认不显示休息日
+const recRange = ref([])
+const recSummary = reactive({ total: 0, normal: 0, late: 0, absent: 0, leave: 0 })
+
+async function loadRecords() {
+  recLoading.value = true
+  try {
+    const q = { rest: recShowRest.value ? 'true' : 'false' }
+    if (recName.value) q.name = recName.value
+    if (recRange.value && recRange.value.length === 2) {
+      q.from = recRange.value[0]
+      q.to = recRange.value[1]
+    }
+    const r = await api.attendanceRecords(q)
+    recRows.value = r.rows || []
+    recNames.value = r.names || []
+    Object.assign(recSummary, r.summary || {})
+  } catch (e) {
+    ElMessage.error(e.message || '读取打卡明细失败')
+  } finally {
+    recLoading.value = false
+  }
+}
+
+function exportRecords() {
+  const q = new URLSearchParams()
+  q.set('rest', recShowRest.value ? 'true' : 'false')
+  if (recName.value) q.set('name', recName.value)
+  if (recRange.value && recRange.value.length === 2) {
+    q.set('from', recRange.value[0])
+    q.set('to', recRange.value[1])
+  }
+  window.open('/api/attendance/records/export?' + q.toString(), '_blank')
+}
+
+watch(tab, (v) => {
+  if (v === 'records' && !recRows.value.length) loadRecords()
+})
 const loading = ref(false)
 const month = ref(new Date().toISOString().slice(0, 7))
 const monthLoading = ref(false)
@@ -526,6 +632,29 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.rec-bar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 12px 16px 10px;
+}
+/* 三个表格统一：撑满剩余高度，左右各留 16px 边距 */
+.att-table {
+  flex: 1;
+  min-height: 0;
+  margin: 0 16px 14px;
+}
+.att-table :deep(.el-table__inner-wrapper) { height: 100%; }
+
+/* 日期区间别被拉伸 */
+.rec-bar :deep(.el-date-editor) {
+  width: 230px !important;
+  flex: none;
+}
+.rec-bar :deep(.el-range-input) { font-size: 12.5px; }
+.rec-sum { margin-left: auto; font-size: 12.5px; color: var(--brand-text-3); }
+.rec-sum b { color: var(--brand-text); font-variant-numeric: tabular-nums; }
+.rec-sum b.ok { color: #2E7D32; }
+.rec-sum b.warn { color: #E6A23C; }
+.rec-sum b.bad { color: #C62828; }
 .month-bar {
   display: flex; align-items: center; gap: 10px;
   padding: 14px 16px 10px;

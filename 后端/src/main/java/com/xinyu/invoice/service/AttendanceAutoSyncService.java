@@ -37,22 +37,23 @@ public class AttendanceAutoSyncService {
         this.ding = ding;
     }
 
-    /** 每天 07:10：补昨天和今天（昨天数据可能在夜里才定稿） */
+    /** 每天 07:10：补昨天和今天；周一多补一天（周六的加班打卡） */
     @Scheduled(cron = "0 10 7 * * *")
     public void syncMorning() {
-        runRecent(2);
+        boolean monday = LocalDate.now().getDayOfWeek() == java.time.DayOfWeek.MONDAY;
+        runRecent(monday ? 3 : 2, false);
     }
 
     /** 中午 12:30：只补今天 */
     @Scheduled(cron = "0 30 12 * * *")
     public void syncNoon() {
-        runRecent(1);
+        runRecent(1, true);
     }
 
     /** 下班后 18:10：只补今天，保证当天的打卡记录是全的 */
     @Scheduled(cron = "0 10 18 * * *")
     public void syncEvening() {
-        runRecent(1);
+        runRecent(1, false);      // 周末也跑，把加班的打卡收进来
     }
 
     /** 每月 1 号 06:00：把上个月整月重拉一遍 */
@@ -67,12 +68,17 @@ public class AttendanceAutoSyncService {
         }
     }
 
-    /** 把最近 n 天（含今天）逐人拉一遍；周末直接跳过，省调用量 */
-    private void runRecent(int n) {
+    /**
+     * 把最近 n 天（含今天）逐人拉一遍。
+     *
+     * @param onlyWorkday 只在工作日跑（中午那次），周末加班靠早上和傍晚补
+     */
+    private void runRecent(int n, boolean onlyWorkday) {
         LocalDate today0 = LocalDate.now();
         java.time.DayOfWeek w = today0.getDayOfWeek();
-        if (w == java.time.DayOfWeek.SATURDAY || w == java.time.DayOfWeek.SUNDAY) {
-            log.info("周末不自动同步考勤，跳过（需要的话可以在页面手动刷新）");
+        boolean weekend = w == java.time.DayOfWeek.SATURDAY || w == java.time.DayOfWeek.SUNDAY;
+        if (weekend && onlyWorkday) {
+            log.info("周末中午不同步考勤，跳过");
             return;
         }
 
@@ -107,6 +113,16 @@ public class AttendanceAutoSyncService {
                 }
             }
         }
+        // 顺带同步最近 7 天的请假状态（一次请求就够，很便宜）
+        try {
+            java.time.LocalDate end = LocalDate.now();
+            java.time.LocalDate start = end.minusDays(6);
+            java.util.Map<String, Object> lv = daily.syncLeave(start, end);
+            log.info("请假状态同步：{} 条，标记 {} 天", lv.get("leaves"), lv.get("marked"));
+        } catch (Exception e) {
+            log.warn("请假状态同步失败：{}", e.getMessage());
+        }
+
         log.info("自动同步最近 {} 天：成功 {}，失败 {}", n, ok, fail);
         if (fail > 0 && ok == 0) {
             // 全军覆没：多半是 token/权限出问题，退避 10 分钟

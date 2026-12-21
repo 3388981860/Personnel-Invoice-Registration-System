@@ -503,6 +503,55 @@ public class DingTalkService {
         }
     }
 
+    /**
+     * 请假状态查询（topapi/attendance/getleavestatus）
+     *
+     * 和 getupdatedata 里的 approve_list 不同，这个接口直接查考勤系统的请假记录，
+     * 不管是谁审批的、走没走钉钉审批流，只要请假生效了就能读到。
+     *
+     * @param userIds 钉钉 userid 列表（一次最多 100 个）
+     * @param fromMs  开始时间（毫秒）
+     * @param toMs    结束时间（毫秒）
+     * @return 每条请假：userid / startMs / endMs / percent / name
+     */
+    public java.util.List<Map<String, Object>> leaveStatus(java.util.List<String> userIds,
+                                                           long fromMs, long toMs) {
+        java.util.List<Map<String, Object>> out = new java.util.ArrayList<>();
+        if (userIds == null || userIds.isEmpty()) {
+            return out;
+        }
+        String tok = accessToken();
+        int offset = 0;
+        int size = 20;
+        for (int guard = 0; guard < 50; guard++) {
+            Map<String, Object> body = new java.util.LinkedHashMap<>();
+            body.put("userid_list", String.join(",", userIds));
+            body.put("start_time", fromMs);
+            body.put("end_time", toMs);
+            body.put("offset", offset);
+            body.put("size", size);
+            JsonNode r = postJson("https://oapi.dingtalk.com/topapi/attendance/getleavestatus?access_token=" + tok, body);
+            if (r.path("errcode").asInt(0) != 0) {
+                throw new IllegalStateException("读请假状态失败：" + r.path("errmsg").asText(""));
+            }
+            JsonNode result = r.path("result");
+            for (JsonNode l : result.path("leave_status")) {
+                Map<String, Object> one = new java.util.LinkedHashMap<>();
+                one.put("userid", l.path("userid").asText(""));
+                one.put("startMs", l.path("start_time").asLong(0));
+                one.put("endMs", l.path("end_time").asLong(0));
+                one.put("percent", l.path("duration_percent").asInt(100));
+                one.put("name", l.path("leave_name").asText("请假"));
+                out.add(one);
+            }
+            if (!result.path("has_more").asBoolean(false)) {
+                break;
+            }
+            offset += size;
+        }
+        return out;
+    }
+
     private JsonNode postJson(String url, Object body) {
         try {
             String payload = json.writeValueAsString(body);

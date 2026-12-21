@@ -207,6 +207,69 @@ public class AttendanceController extends BaseController {
         }
     }
 
+    /** 补某个日期范围的打卡（含周末），给漏掉的历史数据用 */
+    @PostMapping("/api/attendance/sync-days")
+    public Map<String, Object> syncDays(@org.springframework.web.bind.annotation.RequestBody
+                                        Map<String, Object> body, HttpServletRequest req) {
+        requireAdmin(req);
+        String from = String.valueOf(body.get("from"));
+        String to = String.valueOf(body.get("to"));
+        java.time.LocalDate f = java.time.LocalDate.parse(from);
+        java.time.LocalDate t2 = java.time.LocalDate.parse(to);
+        if (t2.isBefore(f)) {
+            throw new ApiException("结束日期不能早于开始日期");
+        }
+        if (java.time.temporal.ChronoUnit.DAYS.between(f, t2) > 31) {
+            throw new ApiException("一次最多补 31 天");
+        }
+        java.util.List<Map<String, Object>> members = ding.directory();
+        java.util.Set<String> exempt = attendance.exemptIds();
+        int ok = 0, fail = 0, skip = 0;
+        for (java.time.LocalDate d = f; !d.isAfter(t2); d = d.plusDays(1)) {
+            for (Map<String, Object> m : members) {
+                String id = m.get("userid") == null ? "" : String.valueOf(m.get("userid"));
+                String nm = m.get("name") == null ? "" : String.valueOf(m.get("name"));
+                if (id.isEmpty() || exempt.contains(id)) {
+                    skip++;
+                    continue;
+                }
+                try {
+                    attendance.syncOne(d, id, nm);
+                    ok++;
+                } catch (Exception e) {
+                    fail++;
+                }
+            }
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ok", true);
+        out.put("from", from);
+        out.put("to", to);
+        out.put("synced", ok);
+        out.put("failed", fail);
+        out.put("skipped", skip);
+        return out;
+    }
+
+    /** 同步某段时间的请假状态（走钉钉考勤的请假接口，不受审批人影响） */
+    @PostMapping("/api/attendance/sync-leave")
+    public Map<String, Object> syncLeave(@org.springframework.web.bind.annotation.RequestBody
+                                         Map<String, Object> body, HttpServletRequest req) {
+        requireAdmin(req);
+        String from = String.valueOf(body.get("from"));
+        String to = String.valueOf(body.get("to"));
+        java.time.LocalDate f = java.time.LocalDate.parse(from);
+        java.time.LocalDate t2 = java.time.LocalDate.parse(to);
+        if (t2.isBefore(f)) {
+            throw new ApiException("结束日期不能早于开始日期");
+        }
+        Map<String, Object> out = new LinkedHashMap<>(attendance.syncLeave(f, t2));
+        out.put("ok", true);
+        out.put("from", from);
+        out.put("to", to);
+        return out;
+    }
+
     /** 同步进度 */
     @GetMapping("/api/attendance/progress")
     public Map<String, Object> progress(@RequestParam(required = false) String month,
@@ -216,6 +279,180 @@ public class AttendanceController extends BaseController {
     }
 
     /** 导出月度考勤 Excel */
+    /** 打卡明细：按人 / 日期范围查每个人每天的原始打卡记录 */
+    @GetMapping("/api/attendance/records")
+    public Map<String, Object> records(@RequestParam(required = false) String from,
+                                       @RequestParam(required = false) String to,
+                                       @RequestParam(required = false) String name,
+                                       @RequestParam(required = false, defaultValue = "false") boolean rest,
+                                       HttpServletRequest req) {
+        requirePerm(req, "attendance");
+        Map<String, Object> out = recordsData(from, to, name, rest);
+        out.put("ok", true);
+        return out;
+    }
+
+    /** 明细导出 Excel */
+    @GetMapping("/api/attendance/records/export")
+    public org.springframework.http.ResponseEntity<byte[]> recordsExport(
+            @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to,
+            @RequestParam(required = false) String name,
+            @RequestParam(required = false, defaultValue = "false") boolean rest,
+            HttpServletRequest req) throws Exception {
+        requirePerm(req, "attendance");
+        Map<String, Object> data = recordsData(from, to, name, rest);
+        String f = String.valueOf(data.get("from"));
+        String t2 = String.valueOf(data.get("to"));
+
+        try (org.apache.poi.xssf.usermodel.XSSFWorkbook wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook();
+             java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream()) {
+            org.apache.poi.ss.usermodel.Sheet sh = wb.createSheet("打卡明细");
+            String[] heads = {"日期", "星期", "姓名", "上班打卡", "下班打卡", "状态", "打卡地点"};
+            org.apache.poi.ss.usermodel.Row head = sh.createRow(0);
+            for (int i = 0; i < heads.length; i++) {
+                head.createCell(i).setCellValue(heads[i]);
+                sh.setColumnWidth(i, i == 6 ? 14000 : 4200);
+            }
+            int r = 1;
+            for (Object o : (java.util.List<?>) data.get("rows")) {
+                Map<?, ?> row = (Map<?, ?>) o;
+                org.apache.poi.ss.usermodel.Row line = sh.createRow(r++);
+                line.createCell(0).setCellValue(String.valueOf(row.get("work_date")));
+                line.createCell(1).setCellValue(String.valueOf(row.get("weekday")));
+                line.createCell(2).setCellValue(String.valueOf(row.get("name")));
+                line.createCell(3).setCellValue(str(row.get("on_duty")));
+                line.createCell(4).setCellValue(str(row.get("off_duty")));
+                line.createCell(5).setCellValue(String.valueOf(row.get("status_text")));
+                line.createCell(6).setCellValue(str(row.get("address")));
+            }
+            wb.write(bos);
+            String fileName = "打卡明细_" + f + "_" + t2 + ".xlsx";
+            String encoded = java.net.URLEncoder.encode(fileName,
+                    java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+            return org.springframework.http.ResponseEntity.ok()
+                    .contentType(org.springframework.http.MediaType.parseMediaType(
+                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                    .header("Content-Disposition", "attachment; filename*=UTF-8''" + encoded)
+                    .body(bos.toByteArray());
+        }
+    }
+
+    /** 明细查询的公共部分 */
+    private Map<String, Object> recordsData(String from, String to, String name, boolean includeRest) {
+        java.time.LocalDate today = java.time.LocalDate.now();
+        String f = (from == null || from.isBlank())
+                ? today.withDayOfMonth(1).toString() : from;
+        String t = (to == null || to.isBlank()) ? today.toString() : to;
+
+        StringBuilder sql = new StringBuilder(
+                "SELECT * FROM attendance_daily WHERE work_date BETWEEN ? AND ?");
+        java.util.List<Object> args = new java.util.ArrayList<>();
+        args.add(f);
+        args.add(t);
+        if (name != null && !name.isBlank()) {
+            sql.append(" AND name = ?");
+            args.add(name);
+        }
+        // 免考勤的人不进明细
+        sql.append(" AND dt_userid NOT IN (SELECT dt_userid FROM attendance_exempt)");
+        sql.append(" ORDER BY work_date DESC, name");
+
+        java.util.List<Map<String, Object>> rows = new java.util.ArrayList<>();
+        int normal = 0, late = 0, absent = 0, leave = 0;
+        for (Map<String, Object> r : jdbc.queryForList(sql.toString(), args.toArray())) {
+            Map<String, Object> one = new LinkedHashMap<>(r);
+            String on = str(r.get("on_duty"));
+            String off = str(r.get("off_duty"));
+            String onRes = str(r.get("on_result"));
+            boolean hasLeave = num(r.get("has_leave")) > 0;
+            String status;
+            String statusText;
+            if (hasLeave) {
+                status = "leave";
+                statusText = "请假";
+                leave++;
+            } else if (on.isEmpty()) {
+                // 休息日 / 法定节假日不算缺卡
+                java.time.LocalDate d;
+                try {
+                    d = java.time.LocalDate.parse(str(r.get("work_date")));
+                } catch (Exception ex) {
+                    d = java.time.LocalDate.now();
+                }
+                if (!calendar.isWorkday(d)) {
+                    status = "rest";
+                    statusText = "休息";
+                } else {
+                    status = "absent";
+                    statusText = "缺卡";
+                    absent++;
+                }
+            } else if (onRes.contains("Late")) {
+                status = "late";
+                statusText = "迟到";
+                late++;
+            } else {
+                status = "normal";
+                statusText = "正常";
+                normal++;
+            }
+            one.put("status", status);
+            one.put("status_text", statusText);
+            one.put("on_time", timePart(on));
+            one.put("off_time", timePart(off));
+            one.put("weekday", weekdayOf(str(r.get("work_date"))));
+            one.put("on_duty", on);
+            one.put("off_duty", off);
+            if (!includeRest && "rest".equals(status)) {
+                continue;      // 默认不列休息日
+            }
+            rows.add(one);
+        }
+
+        // 人员清单（给下拉用，取全量数据里的人）
+        java.util.List<String> names = new java.util.ArrayList<>();
+        for (Map<String, Object> x : jdbc.queryForList(
+                "SELECT DISTINCT name FROM attendance_daily WHERE name IS NOT NULL AND name <> '' ORDER BY name")) {
+            names.add(str(x.get("name")));
+        }
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("from", f);
+        out.put("to", t);
+        out.put("rows", rows);
+        out.put("names", names);
+        Map<String, Object> sum = new LinkedHashMap<>();
+        sum.put("total", rows.size());
+        sum.put("normal", normal);
+        sum.put("late", late);
+        sum.put("absent", absent);
+        sum.put("leave", leave);
+        long dayCount = rows.stream()
+                .map(x -> String.valueOf(x.get("work_date"))).distinct().count();
+        sum.put("days", dayCount);
+        out.put("summary", sum);
+        return out;
+    }
+
+    /** 从 "2026-12-21 08:27:50" 里取出 "08:27:50" */
+    private static String timePart(String s) {
+        if (s == null || s.isBlank()) {
+            return "";
+        }
+        int i = s.indexOf(' ');
+        return i >= 0 ? s.substring(i + 1) : s;
+    }
+
+    private static String weekdayOf(String date) {
+        try {
+            java.time.LocalDate d = java.time.LocalDate.parse(date);
+            return "周" + "一二三四五六日".charAt(d.getDayOfWeek().getValue() - 1);
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
     @GetMapping("/api/attendance/export")
     public org.springframework.http.ResponseEntity<byte[]> export(
             @RequestParam(required = false) String month, HttpServletRequest req) throws Exception {
@@ -258,6 +495,10 @@ public class AttendanceController extends BaseController {
                             .parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
                     .body(bos.toByteArray());
         }
+    }
+
+    private static String str(Object o) {
+        return o == null ? "" : String.valueOf(o).strip();
     }
 
     private static int num(Object o) {

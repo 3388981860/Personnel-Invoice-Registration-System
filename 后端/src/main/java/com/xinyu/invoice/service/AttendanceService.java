@@ -225,6 +225,61 @@ public java.util.Set<String> exemptIds() {
                 kinds[0], kinds[1], approvalNote(result.path("approve_list")), now);
     }
 
+    /**
+     * 把某段时间的请假记录同步进 attendance_daily。
+     *
+     * 走钉钉的「请假状态」接口，不依赖审批流是谁审的：
+     * 只要这段时间里请过假，对应日期就标成 has_leave=1，审批说明写「请假」。
+     *
+     * @return {leaves: 请假条数, marked: 标记的天数}
+     */
+    public Map<String, Object> syncLeave(LocalDate from, LocalDate to) {
+        java.util.List<Map<String, Object>> members = ding.directory();
+        java.util.List<String> ids = new java.util.ArrayList<>();
+        Map<String, String> idName = new java.util.HashMap<>();
+        java.util.Set<String> exempt = exemptIds();
+        for (Map<String, Object> m : members) {
+            String id = str(m.get("userid"));
+            if (id.isEmpty() || exempt.contains(id)) {
+                continue;
+            }
+            ids.add(id);
+            idName.put(id, str(m.get("name")));
+        }
+
+        long fromMs = from.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+        long toMs = to.plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+
+        java.util.List<Map<String, Object>> leaves = new java.util.ArrayList<>();
+        for (int i = 0; i < ids.size(); i += 100) {
+            java.util.List<String> part = ids.subList(i, Math.min(i + 100, ids.size()));
+            leaves.addAll(ding.leaveStatus(part, fromMs, toMs));
+        }
+
+        int marked = 0;
+        String now = LocalDateTime.now().format(TS);
+        for (Map<String, Object> l : leaves) {
+            String uid = str(l.get("userid"));
+            long s0 = ((Number) l.get("startMs")).longValue();
+            long e0 = ((Number) l.get("endMs")).longValue();
+            LocalDate d0 = java.time.Instant.ofEpochMilli(s0)
+                    .atZone(java.time.ZoneId.systemDefault()).toLocalDate();
+            LocalDate d1 = java.time.Instant.ofEpochMilli(Math.max(s0, e0 - 1))
+                    .atZone(java.time.ZoneId.systemDefault()).toLocalDate();
+            for (LocalDate d = d0; !d.isAfter(d1); d = d.plusDays(1)) {
+                int n = jdbc.update("UPDATE attendance_daily SET has_leave = 1, approval_note = ?, updated_at = ?"
+                                + " WHERE work_date = ? AND dt_userid = ?",
+                        "请假", now, d.toString(), uid);
+                marked += n;
+            }
+        }
+
+        Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("leaves", leaves.size());
+        out.put("marked", marked);
+        return out;
+    }
+
     /** 今天一条记录都没有（第一次打开页面时才为 true） */
     private boolean noDataToday(LocalDate date) {
         Integer n = jdbc.queryForObject(
@@ -298,13 +353,18 @@ public java.util.Set<String> exemptIds() {
         return a.path("biz_type").asInt(0);
     }
 
-    /** 从审批列表里判断有没有请假、有没有补卡 */
+    /** 从审批列表里判断有没有请假、有没有补卡（biz_type 缺失时按审批名称兜底） */
     private static int[] approvalKinds(JsonNode list) {
         int leave = 0, fix = 0;
         for (JsonNode a : list) {
             int t = bizType(a);
-            if (t == 1) leave = 1;
-            if (t == 4) fix = 1;
+            String tag = a.path("tag_name").asText("");
+            if (t == 1 || tag.contains("请假") || tag.contains("调休")) {
+                leave = 1;
+            }
+            if (t == 4 || tag.contains("补卡")) {
+                fix = 1;
+            }
         }
         return new int[]{leave, fix};
     }

@@ -74,7 +74,8 @@
           </el-select>
         </el-form-item>
         <el-form-item label="加盖何种印章" required>
-          <el-select v-model="form.seal_type" style="width:100%">
+          <el-select v-model="form.seal_types" multiple collapse-tags collapse-tags-tooltip
+                     placeholder="可多选" style="width:100%">
             <el-option v-for="s in seals" :key="s" :label="s" :value="s" />
           </el-select>
         </el-form-item>
@@ -176,7 +177,7 @@ const form = reactive({
   doc_name: '',
   copies: 1,
   doc_category: '合同类',
-  seal_type: '公章',
+  seal_types: ['公章'],
   note: ''
 })
 
@@ -236,7 +237,7 @@ async function openForm() {
   form.doc_name = ''
   form.copies = 1
   form.doc_category = '合同类'
-  form.seal_type = '公章'
+  form.seal_types = ['公章']
   form.note = ''
   photos.value = []
   attachments.value = []
@@ -290,6 +291,7 @@ async function onPickAtt(e) {
 async function submit() {
   if (!form.doc_name.trim()) return ElMessage.warning('请填写用印文件名称')
   if (!form.person.trim()) return ElMessage.warning('请填写经办人')
+  if (!(form.seal_types || []).length) return ElMessage.warning('请至少选一种印章')
   if (!attachments.value.length) return ElMessage.warning('请上传用印文件附件')
   if (!photos.value.length) return ElMessage.warning('请至少上传 1 张用印文件照片（钉钉模板要求必填）')
   submitting.value = true
@@ -300,7 +302,7 @@ async function submit() {
       doc_name: form.doc_name.trim(),
       copies: form.copies,
       doc_category: form.doc_category,
-      seal_type: form.seal_type,
+      seal_type: (form.seal_types || []).join(','),
       note: form.note.trim(),
       photo_ids: photos.value,
       attachment_ids: attachments.value.map(a => a.media_id)
