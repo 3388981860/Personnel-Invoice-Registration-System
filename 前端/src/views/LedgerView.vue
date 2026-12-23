@@ -194,7 +194,7 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="查验" :width="w('查验', 104)">
+        <el-table-column label="查验" :width="w('查验', 104)" align="center">
           <template #default="{ row }">
             <span v-if="row.__group" class="grp-stat">
               {{ row.__audited }}/{{ row.__count }}
